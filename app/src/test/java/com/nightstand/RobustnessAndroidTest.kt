@@ -147,7 +147,7 @@ class RobustnessAndroidTest {
     }
 
     // --- night rolls Photos off to Weather; swiping back keeps Photos ---
-    @Test fun night_rollsPhotosToWeather_onceAndDoesNotSaveIt() {
+    @Test fun night_opensOnLastView_rollsOffOnlyWhenNightBegins() {
         Prefs.setStartPage(c, com.nightstand.pages.PhotosPage.ID)
         Prefs.setLastPage(c, com.nightstand.pages.PhotosPage.ID)
         fun currentId(a: NightstandActivity): String? {
@@ -161,11 +161,22 @@ class RobustnessAndroidTest {
             assertEquals(com.nightstand.pages.PhotosPage.ID, currentId(ctl.get()))
             ctl.pause().stop().destroy()
         }
-        // Night: moves to Weather, and "last used" is not overwritten
+        // Opened at night (or on a bogus 0-lux first reading): stays on the last view, Photos
         StandByState.forceNight = true
         Robolectric.buildActivity(NightstandActivity::class.java).setup().also { ctl ->
             shadowOf(Looper.getMainLooper()).idle()
-            assertEquals(com.nightstand.pages.WeatherPage.ID, currentId(ctl.get()))
+            assertEquals(com.nightstand.pages.PhotosPage.ID, currentId(ctl.get()))
+            ctl.pause().stop().destroy()
+        }
+        // Up in a confirmed day, then the room goes dark: moves to Weather, "last used" not overwritten
+        StandByState.forceNight = false
+        Robolectric.buildActivity(NightstandActivity::class.java).setup().also { ctl ->
+            shadowOf(Looper.getMainLooper()).idle()
+            val a = ctl.get()
+            NightstandActivity::class.java.getDeclaredField("dayConfirmed").apply { isAccessible = true }.setBoolean(a, true)
+            StandByState.forceNight = true
+            NightstandActivity::class.java.getDeclaredMethod("applyBrightness").apply { isAccessible = true }.invoke(a)
+            assertEquals(com.nightstand.pages.WeatherPage.ID, currentId(a))
             assertEquals(com.nightstand.pages.PhotosPage.ID, Prefs.lastPage(c))
             ctl.pause().stop().destroy()
         }

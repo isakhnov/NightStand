@@ -105,6 +105,7 @@ class NightstandActivity : Activity(), SensorEventListener {
         lightSensor = sensors.getDefaultSensor(Sensor.TYPE_LIGHT)
         if (lightSensor == null) {
             nightCtl.set(NightModeController.nightBySchedule(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
+            dayConfirmed = !nightCtl.night
         }
 
         StandByState.hideRequest = hide
@@ -227,14 +228,19 @@ class NightstandActivity : Activity(), SensorEventListener {
     // --- night mode ---------------------------------------------------------
 
     private var firstLux = true
+    /** A real day reading was seen while this display is up (see [rollOffPhotosAtNight]). */
+    private var dayConfirmed = false
 
     override fun onSensorChanged(e: SensorEvent) {
         val lux = e.values[0]
-        val changed = if (firstLux) {
+        // Samsung's sensor often reports 0 lux as its first reading after screen-on:
+        // never decide night on that alone; it goes through the normal hold.
+        val changed = if (firstLux && lux > 0f) {
             // Decide immediately on launch instead of waiting out the hold time.
             firstLux = false
             nightCtl.set(lux < nightCtl.enterLux)
-        } else nightCtl.onLux(lux, System.currentTimeMillis())
+        } else { firstLux = false; nightCtl.onLux(lux, System.currentTimeMillis()) }
+        if (!nightCtl.night && lux >= nightCtl.enterLux) dayConfirmed = true
         if (changed) {
             WatcherService.log("night=${nightCtl.night} (lux=$lux)")
             applyBrightness()
@@ -249,7 +255,7 @@ class NightstandActivity : Activity(), SensorEventListener {
     private var appliedNight: Boolean? = null
 
     private fun applyBrightness() {
-        if (isNight && appliedNight != true) rollOffPhotosAtNight()
+        if (NightModeController.rollOffPhotos(dayConfirmed, appliedNight, isNight)) rollOffPhotosAtNight()
         appliedNight = isNight
         container.palette = if (isNight) Palette.night(Prefs.nightColor(this)) else Palette.DAY
         restartSecondTick() // second hand may be off at night and on by day
@@ -264,9 +270,10 @@ class NightstandActivity : Activity(), SensorEventListener {
     }
 
     /**
-     * When night begins (or Nightstand opens at night) on the Photos view, move
-     * to Clock + weather — or the next non-photo view if weather is off. Only on
-     * that transition: swiping back to Photos at night keeps showing photos.
+     * When night begins while the display is up on the Photos view, move to
+     * Clock + weather — or the next non-photo view if weather is off. Never at
+     * launch: Nightstand always opens on the last view used. Only on that
+     * transition: swiping back to Photos at night keeps showing photos.
      */
     private fun rollOffPhotosAtNight() {
         if (container.current?.pageId != PhotosPage.ID) return

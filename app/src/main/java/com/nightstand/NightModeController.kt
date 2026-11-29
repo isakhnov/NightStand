@@ -45,5 +45,13 @@ class NightModeController(
     companion object {
         /** Schedule fallback: 22:00–07:00. */
         fun nightBySchedule(hourOfDay: Int) = hourOfDay >= 22 || hourOfDay < 7
+
+        /**
+         * Photos rolls off to another view only when night *begins* while the
+         * display is up in a confirmed day — not on the launch decision (which
+         * can be a bogus first 0-lux reading), so it opens on the last view used.
+         */
+        fun rollOffPhotos(dayConfirmed: Boolean, wasNight: Boolean?, isNight: Boolean) =
+            isNight && wasNight == false && dayConfirmed
     }
 }

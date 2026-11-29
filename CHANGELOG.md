@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.3.1
+- **Fix: always opened on Clock + weather.** Samsung's light sensor often reports 0 lux right after the screen turns on; that first reading counted as "night", which moved Photos to Weather on every launch. Nightstand now always opens on the last view used; a 0-lux first reading goes through the normal 8 s hold; Photos rolls off to Weather only when the room goes dark while the display is already up in daylight.
+
 ## v1.3 — message badges
 - **Message badges** (Look → Messages): unread messaging apps as icon + count, nothing else. Vertical (right) or horizontal (bottom); own strip (views shrink, only while there are messages) or overlay (dark pill on top; horizontal hugs the bottom-right corner); steady or fading (dims to 45 % after 5 s, back to full when something new arrives). Night: monochrome app icon in a ring. Up to 5 apps, then "+N". Shown in the Look preview (sample apps when nothing is unread).
 

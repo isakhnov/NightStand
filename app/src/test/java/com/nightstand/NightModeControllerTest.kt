@@ -6,6 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NightModeControllerTest {
+    @Test fun photosRollOffOnlyWhenNightBeginsDuringConfirmedDay() {
+        // Launch (nothing applied yet) at night — or a bogus first 0-lux reading: stay on the last view.
+        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = false, wasNight = null, isNight = true))
+        // Launch, day applied before any real reading, then night after the hold: still launch-time.
+        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = false, wasNight = false, isNight = true))
+        // Display up in a real day, room goes dark: roll off.
+        assertTrue(NightModeController.rollOffPhotos(dayConfirmed = true, wasNight = false, isNight = true))
+        // Already night / day: nothing to do.
+        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = true, wasNight = true, isNight = true))
+        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = true, wasNight = false, isNight = false))
+    }
+
     @Test fun entersAfterHoldInDark() {
         val c = NightModeController(enterLux = 3f, exitLux = 15f, holdMs = 8000)
         assertFalse(c.onLux(1f, 0))
