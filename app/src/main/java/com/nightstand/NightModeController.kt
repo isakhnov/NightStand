@@ -46,12 +46,20 @@ class NightModeController(
         /** Schedule fallback: 22:00–07:00. */
         fun nightBySchedule(hourOfDay: Int) = hourOfDay >= 22 || hourOfDay < 7
 
+        /** Red begins (launch in a dark room included): Photos is overridden by Weather. */
+        fun rollOffPhotos(wasNight: Boolean?, isNight: Boolean) = isNight && wasNight != true
+
+        enum class First { DECIDE, WAIT, NOT_FIRST }
+
         /**
-         * Photos rolls off to another view only when night *begins* while the
-         * display is up in a confirmed day — not on the launch decision (which
-         * can be a bogus first 0-lux reading), so it opens on the last view used.
+         * How to treat a light reading at launch: the first real reading decides
+         * day/night at once; a first 0 lux (Samsung's bogus value after screen-on,
+         * or a pitch-dark room) waits briefly for a real one.
          */
-        fun rollOffPhotos(dayConfirmed: Boolean, wasNight: Boolean?, isNight: Boolean) =
-            isNight && wasNight == false && dayConfirmed
+        fun firstReading(first: Boolean, lux: Float) = when {
+            !first -> First.NOT_FIRST
+            lux > 0f -> First.DECIDE
+            else -> First.WAIT
+        }
     }
 }

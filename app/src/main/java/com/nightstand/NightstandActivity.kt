@@ -97,6 +97,7 @@ class NightstandActivity : Activity(), SensorEventListener {
         container.onBrightnessDrag = { delta -> adjustNightBrightness(delta) }
         container.onPageChanged = { page ->
             Prefs.setLastPage(this, page.pageId)
+            rolledOffFrom = null // the user picked a view: nothing to restore at dawn
             PageRegistry.all.firstOrNull { it.id == page.pageId }?.let { container.flash(it.title) }
             restartSecondTick()
         }
@@ -105,7 +106,6 @@ class NightstandActivity : Activity(), SensorEventListener {
         lightSensor = sensors.getDefaultSensor(Sensor.TYPE_LIGHT)
         if (lightSensor == null) {
             nightCtl.set(NightModeController.nightBySchedule(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
-            dayConfirmed = !nightCtl.night
         }
 
         StandByState.hideRequest = hide
@@ -137,6 +137,7 @@ class NightstandActivity : Activity(), SensorEventListener {
         StandByState.nudgeListeners += onNudge
         Prefs.darkness(this).let { nightCtl.enterLux = it.enterLux; nightCtl.exitLux = it.exitLux }
         // 1 sample/s, batched 2 s: night mode reacts over seconds anyway (8 s hold).
+        firstLux = true // decide afresh each time the screen comes back
         lightSensor?.let { sensors.registerListener(this, it, 1_000_000, 2_000_000) }
         data.showNotifContent = Prefs.showContent(this)
         refreshEvents(); refreshNotifs(); refreshAlarm()
@@ -152,6 +153,7 @@ class NightstandActivity : Activity(), SensorEventListener {
         StandByState.alarmListeners -= onAlarmChanged
         StandByState.nudgeListeners -= onNudge
         sensors.unregisterListener(this)
+        main.removeCallbacks(zeroLuxCheck)
         main.removeCallbacks(secondTick)
         container.current?.onHidden()
         super.onStop()
@@ -228,19 +230,35 @@ class NightstandActivity : Activity(), SensorEventListener {
     // --- night mode ---------------------------------------------------------
 
     private var firstLux = true
-    /** A real day reading was seen while this display is up (see [rollOffPhotosAtNight]). */
-    private var dayConfirmed = false
+
+    /**
+     * The first reading was 0 lux — on Samsung often a bogus value right after
+     * screen-on. If no real (non-zero) reading follows within 1.5 s, the room
+     * really is pitch dark: go night then. (The sensor reports on change, so a
+     * dark room may send nothing more — the hold alone could wait forever.)
+     */
+    private val zeroLuxCheck = Runnable {
+        if (firstLux) {
+            firstLux = false
+            if (nightCtl.set(true)) { WatcherService.log("night=true (0 lux, confirmed)"); applyBrightness() }
+        }
+    }
 
     override fun onSensorChanged(e: SensorEvent) {
         val lux = e.values[0]
         // Samsung's sensor often reports 0 lux as its first reading after screen-on:
         // never decide night on that alone; it goes through the normal hold.
-        val changed = if (firstLux && lux > 0f) {
-            // Decide immediately on launch instead of waiting out the hold time.
-            firstLux = false
-            nightCtl.set(lux < nightCtl.enterLux)
-        } else { firstLux = false; nightCtl.onLux(lux, System.currentTimeMillis()) }
-        if (!nightCtl.night && lux >= nightCtl.enterLux) dayConfirmed = true
+        val changed = when (NightModeController.firstReading(firstLux, lux)) {
+            NightModeController.Companion.First.WAIT -> { // bogus 0 or a real dark room: see zeroLuxCheck
+                main.removeCallbacks(zeroLuxCheck); main.postDelayed(zeroLuxCheck, 1_500); false
+            }
+            NightModeController.Companion.First.DECIDE -> {
+                // Decide immediately on launch instead of waiting out the hold time.
+                firstLux = false; main.removeCallbacks(zeroLuxCheck)
+                nightCtl.set(lux < nightCtl.enterLux)
+            }
+            NightModeController.Companion.First.NOT_FIRST -> nightCtl.onLux(lux, System.currentTimeMillis())
+        }
         if (changed) {
             WatcherService.log("night=${nightCtl.night} (lux=$lux)")
             applyBrightness()
@@ -255,7 +273,8 @@ class NightstandActivity : Activity(), SensorEventListener {
     private var appliedNight: Boolean? = null
 
     private fun applyBrightness() {
-        if (NightModeController.rollOffPhotos(dayConfirmed, appliedNight, isNight)) rollOffPhotosAtNight()
+        if (NightModeController.rollOffPhotos(appliedNight, isNight)) rollOffPhotosAtNight()
+        if (appliedNight == true && !isNight) restoreAfterNight()
         appliedNight = isNight
         container.palette = if (isNight) Palette.night(Prefs.nightColor(this)) else Palette.DAY
         restartSecondTick() // second hand may be off at night and on by day
@@ -269,18 +288,34 @@ class NightstandActivity : Activity(), SensorEventListener {
         }
     }
 
+    /** The view red mode moved away from; restored when red ends. Never saved as "last used". */
+    private var rolledOffFrom: String? = null
+
     /**
-     * When night begins while the display is up on the Photos view, move to
-     * Clock + weather — or the next non-photo view if weather is off. Never at
-     * launch: Nightstand always opens on the last view used. Only on that
-     * transition: swiping back to Photos at night keeps showing photos.
+     * Whenever red begins — at launch in a dark room or later as the room
+     * darkens — on the Photos view, move to Clock + weather (or the next
+     * non-photo view if weather is off). It's an override, not a choice:
+     * "last used" stays Photos, so the next launch in daylight opens on Photos,
+     * and when red ends here the display goes back to Photos. Swiping back to
+     * Photos during red keeps showing photos.
      */
     private fun rollOffPhotosAtNight() {
         if (container.current?.pageId != PhotosPage.ID) return
         val target = listOf(WeatherPage.ID).plus(container.pageIds).firstOrNull { it != PhotosPage.ID && it in container.pageIds }
             ?: return
         if (container.showPage(target)) {
-            WatcherService.log("night: Photos → $target")
+            rolledOffFrom = PhotosPage.ID
+            WatcherService.log("night: Photos → $target (override)")
+            restartSecondTick()
+        }
+    }
+
+    /** Red ended: undo the override, unless the user picked a view meanwhile. */
+    private fun restoreAfterNight() {
+        val back = rolledOffFrom ?: return
+        rolledOffFrom = null
+        if (container.showPage(back)) {
+            WatcherService.log("day: back to $back")
             restartSecondTick()
         }
     }

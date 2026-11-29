@@ -6,16 +6,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NightModeControllerTest {
-    @Test fun photosRollOffOnlyWhenNightBeginsDuringConfirmedDay() {
-        // Launch (nothing applied yet) at night — or a bogus first 0-lux reading: stay on the last view.
-        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = false, wasNight = null, isNight = true))
-        // Launch, day applied before any real reading, then night after the hold: still launch-time.
-        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = false, wasNight = false, isNight = true))
-        // Display up in a real day, room goes dark: roll off.
-        assertTrue(NightModeController.rollOffPhotos(dayConfirmed = true, wasNight = false, isNight = true))
-        // Already night / day: nothing to do.
-        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = true, wasNight = true, isNight = true))
-        assertFalse(NightModeController.rollOffPhotos(dayConfirmed = true, wasNight = false, isNight = false))
+    @Test fun photosRollOffWheneverRedBegins() {
+        assertTrue(NightModeController.rollOffPhotos(wasNight = null, isNight = true))   // launch in a dark room
+        assertTrue(NightModeController.rollOffPhotos(wasNight = false, isNight = true))  // room goes dark
+        assertFalse(NightModeController.rollOffPhotos(wasNight = true, isNight = true))  // already red: swiping back to Photos sticks
+        assertFalse(NightModeController.rollOffPhotos(wasNight = null, isNight = false)) // launch in daylight: last view
+    }
+
+    @Test fun firstZeroLuxReadingWaits() {
+        assertEquals(NightModeController.Companion.First.WAIT, NightModeController.firstReading(true, 0f))
+        assertEquals(NightModeController.Companion.First.DECIDE, NightModeController.firstReading(true, 0.4f))
+        assertEquals(NightModeController.Companion.First.DECIDE, NightModeController.firstReading(true, 120f))
+        assertEquals(NightModeController.Companion.First.NOT_FIRST, NightModeController.firstReading(false, 0f))
     }
 
     @Test fun entersAfterHoldInDark() {
