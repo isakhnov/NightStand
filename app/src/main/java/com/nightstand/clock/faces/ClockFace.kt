@@ -1,0 +1,74 @@
+package com.nightstand.clock.faces
+
+import android.content.Context
+import android.graphics.Canvas
+import com.nightstand.AnalogClock
+import com.nightstand.Palette
+import com.nightstand.Prefs
+import java.util.Calendar
+
+/**
+ * Everything a face needs for one frame. [r] is the radius the face may fill;
+ * [palette] is the day or night (red) palette — a night face should draw only
+ * in [Palette.red] shades so the room stays dark-adapted.
+ */
+class FaceFrame(
+    val cx: Float, val cy: Float, val r: Float,
+    val time: Calendar,
+    val palette: Palette,
+    /** The user wants a second hand (and it's allowed now: day, or night if enabled). */
+    val showSeconds: Boolean,
+    /** Sweep (8 beats/s) rather than tick. */
+    val sweep: Boolean,
+    val density: Float,
+) {
+    val night get() = palette.night
+}
+
+/**
+ * A clock-face plugin: draws the analog clock in place of the standard face,
+ * with its own day and night looks. Faces are plain Kotlin objects registered
+ * in [ClockFaces]; see docs/clock-faces.md.
+ *
+ * Contract:
+ *  - draw inside the circle of radius [FaceFrame.r] around (cx, cy); the page
+ *    has already painted the black background;
+ *  - call [overlay] after the dial and before the hands — it draws Nightstand's
+ *    alarm triangle and timer arc on the ring at [markRing] × r;
+ *  - no allocations per frame in the hot path (it may run 8×/s);
+ *  - at night use only the palette's night colour (no white, no other hues).
+ */
+interface ClockFace {
+    val id: String
+    val title: String
+    val subtitle: String
+
+    /** Where alarm/timer marks sit, as a fraction of r (1 = the outer tick ring). */
+    val markRing: Float get() = 1f
+
+    fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?)
+
+    /** Night (red) face. Default: the day design in the night palette. */
+    fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) = drawDay(c, f, overlay)
+
+    fun draw(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) =
+        if (f.night) drawNight(c, f, overlay) else drawDay(c, f, overlay)
+}
+
+/** The original Nightstand face (StandBy-style numerals). */
+object StandardFace : ClockFace {
+    override val id = "standard"
+    override val title = "Standard"
+    override val subtitle = "Bold numerals, accent second hand"
+    override fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) =
+        AnalogClock.draw(c, f.cx, f.cy, f.r, f.time, f.palette, f.showSeconds, f.sweep, overlay)
+}
+
+/** Registry of faces; the selected one is a preference (falls back to Standard). */
+object ClockFaces {
+    val all: List<ClockFace> = listOf(StandardFace)
+
+    fun byId(id: String?): ClockFace = all.firstOrNull { it.id == id } ?: StandardFace
+
+    fun current(c: Context): ClockFace = byId(Prefs.clockFace(c))
+}

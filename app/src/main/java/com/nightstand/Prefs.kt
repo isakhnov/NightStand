@@ -176,4 +176,8 @@ object Prefs {
     /** Second hand sweeps like a mechanical watch (8 beats/s) instead of ticking once a second. */
     fun sweepSeconds(c: Context) = sp(c).getBoolean("sweepSeconds", true)
     fun setSweepSeconds(c: Context, v: Boolean) = sp(c).edit().putBoolean("sweepSeconds", v).apply()
+
+    /** Analog clock face plugin id (see clock/faces). */
+    fun clockFace(c: Context): String = sp(c).getString("clockFace", "standard") ?: "standard"
+    fun setClockFace(c: Context, id: String) = sp(c).edit().putString("clockFace", id).apply()
 }

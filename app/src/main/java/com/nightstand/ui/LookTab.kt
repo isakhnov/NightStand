@@ -90,6 +90,19 @@ fun LookTab(s: SettingsScope) {
                     analog = it == 0
                     Prefs.setClockStyle(c, if (analog) Prefs.ClockStyle.ANALOG else Prefs.ClockStyle.DIGITAL); version++
                 })
+                // Clock-face plugins (clock/faces): shown once there's more than the standard one.
+                val faces = com.nightstand.clock.faces.ClockFaces.all
+                if (faces.size > 1) {
+                    var faceId by remember { mutableStateOf(com.nightstand.clock.faces.ClockFaces.current(c).id) }
+                    SettingRow("Face", faces.first { it.id == faceId }.subtitle + "\nDay and night looks: switch Day/Night above")
+                    Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        faces.forEach { f ->
+                            androidx.compose.material3.FilterChip(f.id == faceId, {
+                                faceId = f.id; Prefs.setClockFace(c, f.id); version++
+                            }, label = { Text(f.title) }, enabled = analog)
+                        }
+                    }
+                }
                 SettingRow("Second hand", "Analog only") {
                     Switch(seconds, { seconds = it; Prefs.setSecondHand(c, it); version++ }, enabled = analog)
                 }

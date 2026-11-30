@@ -53,8 +53,10 @@ abstract class ClockSplitPage(context: Context, data: DisplayData) : Page(contex
 
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
             val r = minOf(h / 2 - pad, w * maxClockFraction / 2 - pad)
-            AnalogClock.draw(c, pad + r, h / 2, r, now, p, showSeconds = showSecondHand, sweep = sweepSeconds) { cv ->
-                ClockOverlay.drawAnalog(context, cv, pad + r, h / 2, r, now, p, extras)
+            val face = com.nightstand.clock.faces.ClockFaces.current(context)
+            face.draw(c, com.nightstand.clock.faces.FaceFrame(pad + r, h / 2, r, now, p, showSecondHand, sweepSeconds,
+                resources.displayMetrics.density)) { cv ->
+                ClockOverlay.drawAnalog(context, cv, pad + r, h / 2, r * face.markRing, now, p, extras)
             }
             clockRight = pad + 2 * r
         } else {

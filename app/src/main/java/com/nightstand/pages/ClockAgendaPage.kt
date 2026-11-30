@@ -59,8 +59,10 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
             val r = minOf(split - pad * 2, bottom - pad) / 2
             val cx = pad + split / 2 - pad / 2; val cy = pad / 2 + (bottom) / 2
-            AnalogClock.draw(c, cx, cy, r, now, p, showSeconds = showSecondHand, sweep = sweepSeconds) { cv ->
-                ClockOverlay.drawAnalog(context, cv, cx, cy, r, now, p, extras)
+            val face = com.nightstand.clock.faces.ClockFaces.current(context)
+            face.draw(c, com.nightstand.clock.faces.FaceFrame(cx, cy, r, now, p, showSecondHand, sweepSeconds,
+                resources.displayMetrics.density)) { cv ->
+                ClockOverlay.drawAnalog(context, cv, cx, cy, r * face.markRing, now, p, extras)
             }
         } else {
             drawDigital(c, now, pad, pad, split - pad, bottom, extras)
