@@ -22,7 +22,11 @@ class PhotoIndexDb(context: Context, name: String? = NAME) :
         const val NAME = "photos_smart.db"
         const val VERSION = 1
         const val OK = 0; const val HIDDEN = 1; const val LOOKALIKE = 2; const val BURST = 3
-        const val V_DISCARD = 0; const val V_SHOW = 1; const val V_UNDO = -2; const val V_RESET = -3
+        /** Swiped up: "not this one again" — no learning, no look-alikes. */
+        const val SKIPPED = 4
+        const val V_DISCARD = 0; const val V_SHOW = 1
+        /** Label for a swipe-up skip; never used to train the model. */
+        const val V_SKIP = 2; const val V_UNDO = -2; const val V_RESET = -3
     }
 
     override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
@@ -130,7 +134,7 @@ class PhotoIndexDb(context: Context, name: String? = NAME) :
 
     /** Photos the user hid (swipes and their look-alikes): skipped even when Smart is off. */
     fun hiddenIds(): Set<Long> =
-        readableDatabase.rawQuery("SELECT media_id FROM photo WHERE state IN ($HIDDEN,$LOOKALIKE) AND pinned=0", null)
+        readableDatabase.rawQuery("SELECT media_id FROM photo WHERE (state IN ($HIDDEN,$LOOKALIKE) AND pinned=0) OR state=$SKIPPED", null)
             .use { c -> buildSet { while (c.moveToNext()) add(c.getLong(0)) } }
 
     /** Photos with a current embedding (for look-alike scans and burst windows). */
@@ -208,7 +212,7 @@ class PhotoIndexDb(context: Context, name: String? = NAME) :
         ContentValues().apply { put("key", key); put("value", value) }, SQLiteDatabase.CONFLICT_REPLACE)
 
     data class Counts(val photos: Int, val scored: Int, val junk: Int, val hiddenByYou: Int, val lookAlikes: Int,
-                      val bursts: Int, val swipes: Int, val groups: Int)
+                      val bursts: Int, val swipes: Int, val groups: Int, val skipped: Int = 0)
 
     fun counts(): Counts {
         val db = readableDatabase
@@ -222,6 +226,7 @@ class PhotoIndexDb(context: Context, name: String? = NAME) :
             bursts = n("SELECT COUNT(*) FROM photo WHERE state=$BURST"),
             swipes = n("SELECT COUNT(*) FROM label WHERE superseded_by IS NULL AND value=$V_DISCARD"),
             groups = n("SELECT COUNT(*) FROM dup_group WHERE size>1"),
+            skipped = n("SELECT COUNT(*) FROM photo WHERE state=$SKIPPED"),
         )
     }
 

@@ -306,13 +306,17 @@ class SmartAndroidTest {
         drag(container, 400f, 700f, 300f)
         assertTrue(brightCalls > 0 && bright > 0)
 
-        // day: up-drag on the photo is not brightness; down-swipe hides it
+        // day: up-swipe on the photo skips it ("not this one again") — not brightness
         container.palette = Palette.DAY
         page.showForPreview(sample, 6_000, mediaId = 42)
         layout(container)
         brightCalls = 0
         drag(container, 1300f, 650f, 250f)
-        assertEquals(0, brightCalls); assertNull(s.db.get(42))
+        assertEquals(0, brightCalls); assertEquals(PhotoIndexDb.SKIPPED, s.db.get(42)!!.state)
+        assertNotNull("Undo toast up", page.toastLabel)
+        // down-swipe hides it as junk
+        page.showForPreview(sample, 6_000, mediaId = 42)
+        layout(container)
         drag(container, 1300f, 200f, 650f)
         assertEquals(PhotoIndexDb.HIDDEN, s.db.get(42)!!.state)
         assertEquals(0, brightCalls)
@@ -326,6 +330,49 @@ class SmartAndroidTest {
         // the clock half by day: brightness handler (day mode just explains itself)
         drag(container, 400f, 700f, 300f)
         assertTrue(brightCalls > 0)
+    }
+
+    @Test fun swipeOutcome_directionsAndThresholds() {
+        assertEquals(1, PhotosPage.swipeOutcome(0.4f, 0f)); assertEquals(-1, PhotosPage.swipeOutcome(-0.4f, 0f))
+        assertEquals(0, PhotosPage.swipeOutcome(0.2f, 0f)); assertEquals(0, PhotosPage.swipeOutcome(-0.2f, 0f))
+        assertEquals(1, PhotosPage.swipeOutcome(0.12f, 1500f)); assertEquals(-1, PhotosPage.swipeOutcome(-0.12f, -1500f))
+        assertEquals(0, PhotosPage.swipeOutcome(-0.05f, -3000f))
+    }
+
+    // --- swipe up: targeted skip ---------------------------------------------------------
+    @Test fun skip_hidesOnlyThisAndItsBurst_learnsNothing_undoAndRestore() {
+        val base = keepVec(1)
+        val photos = mapOf(
+            1L to (1_000_000L to base),
+            2L to (1_001_000L to V.near(base, 0.97f, 2)),   // same burst (1 s apart, alike)
+            3L to (9_000_000L to V.near(base, 0.95f, 3)),   // look-alike, other moment
+            4L to (13_000_000L to keepVec(4)),
+        )
+        val s = engine(photos)
+        repeat(6) { s.pick() }
+        val headBefore = s.db.loadHead()?.toList()
+        var label = -1L
+        s.skip(1) { label = it }
+        assertTrue(label > 0)
+        assertEquals(PhotoIndexDb.SKIPPED, s.db.get(1)!!.state)
+        assertEquals("burst sibling skipped too", PhotoIndexDb.SKIPPED, s.db.get(2)!!.state)
+        assertEquals("look-alike NOT hidden", PhotoIndexDb.OK, s.db.get(3)!!.state)
+        assertEquals("no swipe-out label", 0, s.db.counts().swipes)
+        assertEquals(2, s.db.counts().skipped)
+        assertEquals("model not retrained", headBefore, s.db.loadHead()?.toList())
+        repeat(20) { assertTrue(s.pick() !in setOf(1L, 2L)) }
+        // Smart off (random picks) honours skips too
+        Prefs.setPhotoSmart(c, false)
+        repeat(20) { assertTrue(s.pick() !in setOf(1L, 2L)) }
+        Prefs.setPhotoSmart(c, true)
+        // Undo brings both back
+        s.undo(label)
+        assertEquals(PhotoIndexDb.OK, s.db.get(1)!!.state); assertEquals(PhotoIndexDb.OK, s.db.get(2)!!.state)
+        // Skip again, then Restore from the Hidden screen
+        s.skip(1)
+        s.restore(listOf(1L))
+        assertEquals(PhotoIndexDb.OK, s.db.get(1)!!.state); assertEquals(PhotoIndexDb.OK, s.db.get(2)!!.state)
+        assertFalse("restoring a skip isn't a like", s.db.liveLabels().any { it.value == PhotoIndexDb.V_SHOW })
     }
 
     // --- prompt table (shipped asset) against the Python fp32 golden vectors ---

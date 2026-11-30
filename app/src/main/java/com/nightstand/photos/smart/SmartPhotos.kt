@@ -96,6 +96,12 @@ class SmartPhotos internal constructor(
         ui.invoke(Runnable { cb(id) })
     }
 
+    /** Swipe-up: never show this photo (and its burst) again; nothing is learned. [cb] gets the label id for Undo. */
+    fun skip(mediaId: Long, cb: (Long) -> Unit = {}) = worker.post {
+        val id = safe { skipBlocking(mediaId) } ?: return@post
+        ui.invoke(Runnable { cb(id) })
+    }
+
     fun undo(labelId: Long, cb: () -> Unit = {}) = worker.post { safe { undoBlocking(labelId) }; ui.invoke(Runnable(cb)) }
 
     fun restore(ids: Collection<Long>, cb: () -> Unit = {}) = worker.post { safe { restoreBlocking(ids) }; ui.invoke(Runnable(cb)) }
@@ -223,7 +229,8 @@ class SmartPhotos internal constructor(
     }
 
     /** Swiped away, or a look-alike of a swiped photo (bursts are judged separately). */
-    private fun hiddenByUser(r: PhotoIndexDb.Row) = !r.pinned && (r.state == PhotoIndexDb.HIDDEN || r.state == PhotoIndexDb.LOOKALIKE)
+    private fun hiddenByUser(r: PhotoIndexDb.Row) = r.state == PhotoIndexDb.SKIPPED ||
+        (!r.pinned && (r.state == PhotoIndexDb.HIDDEN || r.state == PhotoIndexDb.LOOKALIKE))
 
     private fun judge(c: Candidate, row: PhotoIndexDb.Row): Scored? {
         if (hiddenByUser(row)) return null
@@ -331,6 +338,26 @@ class SmartPhotos internal constructor(
         return label
     }
 
+    /**
+     * "Not this one again": this photo and its burst siblings (near-identical shots
+     * seconds apart) are skipped. Unlike [hideBlocking] nothing is learned — no
+     * negative label for the head, no look-alikes hidden — because the photo is
+     * the right kind, just seen enough.
+     */
+    private fun skipBlocking(mediaId: Long): Long {
+        val now = clock()
+        refreshCandidates()
+        val c = byId[mediaId]
+        db.ensure(mediaId, c?.uri?.toString(), c?.takenMs ?: 0)
+        val row = db.get(mediaId)!!
+        val gid = row.groupId ?: mediaId
+        val label = db.addLabel(mediaId, gid, PhotoIndexDb.V_SKIP, "swipe_up", 0f, now)
+        val members = (if (row.groupId != null) db.groupMembers(gid) else emptyList()) + mediaId
+        db.setState(members.toSet(), PhotoIndexDb.SKIPPED, label, now)
+        look.removeIf { it.c.id in members }
+        return label
+    }
+
     /** Hide every scored photo within the radius of [e] (unless the user restored it). */
     private fun suppress(e: FloatArray, label: Long, now: Long) {
         val radius = Prefs.photoLookAlike(app).cos
@@ -350,10 +377,12 @@ class SmartPhotos internal constructor(
 
     private fun undoBlocking(labelId: Long) {
         val now = clock()
-        val l = db.liveLabels(PhotoIndexDb.V_DISCARD).firstOrNull { it.id == labelId } ?: return
+        val l = db.liveLabels().firstOrNull { it.id == labelId &&
+            (it.value == PhotoIndexDb.V_DISCARD || it.value == PhotoIndexDb.V_SKIP) } ?: return
         val undo = db.addLabel(l.mediaId, l.groupId, PhotoIndexDb.V_UNDO, "undo", 0f, now)
         db.supersede(listOf(labelId), undo)
         db.setState(db.rows("suppressed_by=?", arrayOf("$labelId")).map { it.mediaId }, PhotoIndexDb.OK, null, now)
+        if (l.value == PhotoIndexDb.V_SKIP) return // nothing was learned
         swiped = null
         refitHead()
     }
@@ -372,6 +401,16 @@ class SmartPhotos internal constructor(
                     }
                 }
                 PhotoIndexDb.LOOKALIKE -> db.addLabel(id, r.groupId ?: id, PhotoIndexDb.V_SHOW, "restore", 1f, now)
+                PhotoIndexDb.SKIPPED -> {
+                    // Not a "like": just lift the skip (for its whole burst).
+                    val l = r.suppressedBy
+                    if (l != null) {
+                        db.supersede(listOf(l), db.addLabel(id, r.groupId ?: id, PhotoIndexDb.V_UNDO, "restore_skip", 0f, now))
+                        db.setState(db.rows("suppressed_by=?", arrayOf("$l")).map { it.mediaId }, PhotoIndexDb.OK, null, now)
+                    }
+                    db.setState(listOf(id), PhotoIndexDb.OK, null, now)
+                    continue
+                }
                 else -> {}
             }
             db.setPinned(listOf(id))

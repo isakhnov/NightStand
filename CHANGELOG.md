@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.4 — skip a photo
+- **Swipe up on a photo: "not this one again".** For a good photo you've just seen enough: only that photo (and its burst — near-identical shots seconds apart) stops showing. Nothing is learned: no look-alikes hidden, the model isn't taught it's junk. Swipe down still means junk (hides look-alikes, teaches the model). The photo flies up, a lighter tick, toast "Won't show this one again · Undo". By day only, like swipe down.
+- **Hidden photos** (Views → Photos ⚙) has a **Skipped** tab; restoring a skip just lets it show again (it isn't a "like").
+
 ## v1.3.3
 - **Pull down on Home checks for a new version now** (was: at most once a day). Below the status: "up to date · checked 10:42".
 - **Version always matches the release:** CI now takes the app version from the release tag (v1.3.2 was tagged a minute before its version bump and reported itself as 1.3.1). Build number = major·10000 + minor·100 + patch.

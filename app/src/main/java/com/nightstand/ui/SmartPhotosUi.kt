@@ -193,7 +193,8 @@ fun SmartPhotoOptions(openHidden: () -> Unit, changed: () -> Unit) {
         dismissButton = { TextButton({ confirm = false }) { Text("Cancel") } },
     )
     Spacer(Modifier.height(8.dp))
-    Text("On the stand, swipe down on a photo to hide it and similar ones (by day; not at night). " +
+    Text("On the stand (by day; not at night): swipe a photo down to hide it and similar ones as junk; " +
+        "swipe it up when it's a good photo you just don't need to see again — only that one goes, nothing is learned. " +
         "Everything is worked out on this phone; nothing is uploaded. When night begins on Photos, the display " +
         "moves to Clock + weather; swipe back for photos in colour, dimmed with the clock.",
         fontSize = 13.sp, color = Muted)
@@ -216,8 +217,8 @@ fun HiddenPhotosScreen(onBack: () -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var version by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf(setOf<Long>()) }
-    val states = listOf(PhotoIndexDb.HIDDEN, PhotoIndexDb.LOOKALIKE, PhotoIndexDb.BURST)
-    val all by produceState<List<List<PhotoIndexDb.Row>>>(listOf(emptyList(), emptyList(), emptyList()), version) {
+    val states = listOf(PhotoIndexDb.HIDDEN, PhotoIndexDb.SKIPPED, PhotoIndexDb.LOOKALIKE, PhotoIndexDb.BURST)
+    val all by produceState<List<List<PhotoIndexDb.Row>>>(states.map { emptyList() }, version) {
         value = withContext(Dispatchers.IO) {
             states.map { s -> runCatching { engine.db.rows("state=?", arrayOf("$s"), order = "hidden_at DESC", limit = 600) }.getOrDefault(emptyList()) }
         }
@@ -231,12 +232,13 @@ fun HiddenPhotosScreen(onBack: () -> Unit) {
                 Text("Never shown on the stand", fontSize = 13.sp, color = Muted)
             }
         }
-        Segmented(listOf("You hid · ${all[0].size}", "Look-alikes · ${all[1].size}", "Bursts · ${all[2].size}"), tab,
+        Segmented(listOf("Junk · ${all[0].size}", "Skipped · ${all[1].size}", "Similar · ${all[2].size}", "Bursts · ${all[3].size}"), tab,
             { tab = it; selected = emptySet() }, Modifier.padding(horizontal = 14.dp, vertical = 10.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
             if (rows.isEmpty()) Text(when (tab) {
-                0 -> "Nothing yet. Swipe down on a photo on the stand (by day) to hide it."
-                1 -> "Photos that look like ones you hid appear here."
+                0 -> "Nothing yet. Swipe down on a photo on the stand (by day) to hide it as junk."
+                1 -> "Nothing yet. Swipe up on a photo on the stand (by day): just that one won't show again."
+                2 -> "Photos that look like ones you hid appear here."
                 else -> "Extra shots from bursts appear here; the best one is shown."
             }, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(8.dp))
             rows.chunked(3).forEach { line ->
@@ -253,7 +255,11 @@ fun HiddenPhotosScreen(onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().background(Surface1).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(if (selected.isEmpty()) "Tap photos to select" else "${selected.size} selected", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(if (tab == 2) "Restoring shows it besides the best shot" else "Restoring teaches it you like these", fontSize = 13.sp, color = Muted)
+                Text(when (tab) {
+                    3 -> "Restoring shows it besides the best shot"
+                    1 -> "Restoring just lets it show again"
+                    else -> "Restoring teaches it you like these"
+                }, fontSize = 13.sp, color = Muted)
             }
             Button({ engine.restore(selected) { selected = emptySet(); version++ } }, enabled = selected.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent)) { Text("Restore", fontWeight = FontWeight.Bold) }

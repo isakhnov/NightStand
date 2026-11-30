@@ -45,6 +45,16 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         const val GUARD_MS = 600L
         const val COMMIT_FRACTION = 0.35f
         const val FLING_DP_S = 1_200f
+
+        /**
+         * Pure: what a vertical swipe on the photo does. [f] = drag / photo height
+         * (+ down), [vyDp] = release speed. 1 = junk (down), -1 = skip (up), 0 = back.
+         */
+        fun swipeOutcome(f: Float, vyDp: Float): Int = when {
+            f >= COMMIT_FRACTION || (vyDp >= FLING_DP_S && f >= 0.1f) -> 1
+            f <= -COMMIT_FRACTION || (vyDp <= -FLING_DP_S && f <= -0.1f) -> -1
+            else -> 0
+        }
     }
     override val pageId = ID
 
@@ -66,8 +76,11 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     private var fallFrom = 0f
     private var fallStart = 0L
     private var fallPan = ZOOM_MS
+    /** +1 falls down (junk), -1 flies up (skip). */
+    private var fallDir = 1
 
-    private class Toast(val labelId: Long, val mediaId: Long, val bitmap: Bitmap, val until: Long, val smart: Boolean)
+    /** [skip]: swiped up ("not this one again") rather than down ("junk"). */
+    private class Toast(val labelId: Long, val mediaId: Long, val bitmap: Bitmap, val until: Long, val smart: Boolean, val skip: Boolean = false)
     private var toast: Toast? = null
     private val toastRect = RectF()
     private val undoRect = RectF()
@@ -150,15 +163,17 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
 
     override fun onVerticalDrag(dy: Float) {
         settle?.cancel()
-        // Down follows the finger; up only rubber-bands a little.
-        dragDy = if (dy >= 0) dy else maxOf(dy * 0.25f, -dp(24f))
+        // Follows the finger both ways: down = junk, up = "not this one again".
+        dragDy = dy
         invalidate()
     }
 
     override fun onVerticalDragEnd(dy: Float, vyDp: Float, cancelled: Boolean) {
-        val f = dy / rightRect.height().coerceAtLeast(1f)
-        if (!cancelled && (f >= COMMIT_FRACTION || (vyDp >= FLING_DP_S && f >= 0.1f))) hideCurrent()
-        else springBack()
+        when (if (cancelled) 0 else swipeOutcome(dy / rightRect.height().coerceAtLeast(1f), vyDp)) {
+            1 -> hideCurrent()
+            -1 -> skipCurrent()
+            else -> springBack()
+        }
     }
 
     private fun springBack() {
@@ -170,10 +185,26 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         }
     }
 
+    private fun skipCurrent() {
+        val id = curId; val bmp = cur ?: return
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) // lighter than junk
+        falling = bmp; fallFrom = dragDy; fallStart = SystemClock.uptimeMillis(); fallDir = -1
+        fallPan = SystemClock.uptimeMillis() - shownAt
+        dragDy = 0f
+        cur = null; prev = null; curId = -1
+        engine.skip(id) { label ->
+            toast = Toast(label, id, bmp, SystemClock.uptimeMillis() + TOAST_MS, smart = false, skip = true)
+            invalidate()
+            postInvalidateDelayed(TOAST_MS + 50)
+        }
+        next(quick = true)
+        invalidate()
+    }
+
     private fun hideCurrent() {
         val id = curId; val bmp = cur ?: return
         performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        falling = bmp; fallFrom = dragDy; fallStart = SystemClock.uptimeMillis()
+        falling = bmp; fallFrom = dragDy; fallStart = SystemClock.uptimeMillis(); fallDir = 1
         fallPan = SystemClock.uptimeMillis() - shownAt
         dragDy = 0f
         cur = null; prev = null; curId = -1
@@ -223,15 +254,16 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
             val fade = (t.toFloat() / fadeMs).coerceIn(0f, 1f)
             prev?.let { if (fade < 1f) drawPhoto(c, it, r, Long.MAX_VALUE / 4, -panDir, 255) }
             // Swipe feedback: the photo follows the finger, shrinks, tilts and dims.
-            val f = (dragDy / r.height()).coerceIn(-0.1f, 1f)
+            val f = (dragDy / r.height()).coerceIn(-1f, 1f)
+            val af = kotlin.math.abs(f)
             c.save()
             if (dragDy != 0f) {
                 c.translate(0f, dragDy)
-                val s = 1f - 0.2f * f.coerceAtLeast(0f)
+                val s = 1f - 0.2f * af
                 c.rotate(5f * f, r.centerX(), r.centerY())
                 c.scale(s, s, r.centerX(), r.centerY())
             }
-            val alpha = (fade * 255 * (1f - 0.3f * f.coerceAtLeast(0f))).toInt()
+            val alpha = (fade * 255 * (1f - 0.3f * af)).toInt()
             drawPhoto(c, bmp, r, t, panDir, alpha)
             c.restore()
             if (fade >= 1f) prev = null
@@ -241,8 +273,8 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
             if (p >= 1f) falling = null
             else {
                 c.save()
-                c.translate(0f, fallFrom + (r.height() - fallFrom) * p)
-                c.rotate(5f * (0.35f + 0.65f * p), r.centerX(), r.centerY())
+                c.translate(0f, fallFrom + (fallDir * r.height() - fallFrom) * p)
+                c.rotate(fallDir * 5f * (0.35f + 0.65f * p), r.centerX(), r.centerY())
                 c.scale(0.8f, 0.8f, r.centerX(), r.centerY())
                 drawPhoto(c, fb, r, fallPan, -panDir, ((1f - p) * 200).toInt())
                 c.restore()
@@ -263,7 +295,11 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         val t = toast ?: return
         if (upNow > t.until) { toast = null; return }
         val night = palette.night
-        val text = if (t.smart) "Hidden · similar photos won't show" else "Hidden · won't show again"
+        val text = when {
+            t.skip -> "Won't show this one again"
+            t.smart -> "Hidden · similar photos won't show"
+            else -> "Hidden · won't show again"
+        }
         val h = dp(48f)
         toastText.textSize = dp(15f)
         val undoW = toastText.measureText("Undo") + dp(24f)

@@ -16,7 +16,7 @@ setup; analog or digital clock everywhere):
 |---|---|---|
 | Clock + up next | clock | Google Calendar events, notifications strip |
 | Clock + weather | clock | iPhone-style: place + temperature on top; condition icon, text and H/L below (°F default, °C option) — Open-Meteo, approximate location |
-| Clock + photos | clock | photos on the phone (all / favourites / one album): starts as the whole photo, zooms to fill, pans across; red monochrome and still at night. Optional **Smart selection** (on-device MobileCLIP, model downloaded on demand): skips utility shots, one per burst, **swipe down on the photo** (by day) to hide it and its look-alikes ([docs](docs/photos-intelligence/step-a/tflite/README.md)) |
+| Clock + photos | clock | photos on the phone (all / favourites / one album): starts as the whole photo, zooms to fill, pans across; red monochrome and still at night. Optional **Smart selection** (on-device MobileCLIP, model downloaded on demand): skips utility shots, one per burst, **swipe down on the photo** (by day) to hide it and its look-alikes as junk, **swipe up** to skip just that one (nothing learned) ([docs](docs/photos-intelligence/step-a/tflite/README.md)) |
 | Clock + now playing | clock | album art, title, artist, progress, ⏮ ⏯ ⏭ for the active media session (Spotify preferred; works with any player) |
 
 **On every clock face:** the next clock-app alarm within 24 h (triangle on the
@@ -52,7 +52,7 @@ Screenshots: [`docs/settings-app/`](docs/settings-app/).
 renders every view, day and night, analog and digital, to `app/build/previews/`;
 `SettingsPreviewTest` does the same for each settings tab.
 
-> Status: **v1.3.3** — in nightly use on a Galaxy S26 Ultra (One UI 9 / Android 17).
+> Status: **v1.4** — in nightly use on a Galaxy S26 Ultra (One UI 9 / Android 17).
 > Release APK ~2.9 MB (arm64). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 > **Smart photos:** turn on in Views → Photos ⚙ → Smart selection. The 13 MB image
 > model isn't in the APK: the app downloads it from the GitHub release
