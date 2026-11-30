@@ -1,9 +1,11 @@
 # Changelog
 
-## v1.3.1
+## v1.3.2
 - **Fix: closed and reopened every minute or so on a full battery.** A wireless pad at 100 % cuts power for a few seconds to top up; Android reports that as unplug + replug, and Nightstand closed on the unplug. Now power must stay off for 12 s before Nightstand closes (lifting the phone still closes it at once).
 - **Photos crash-loop guard:** if the app dies while the image model is running (a native crash in the Play-services runtime can't be caught), the next start skips that photo; after two such deaths in a row Smart selection suspends itself and Photos shows photos in random order instead of closing and reopening. Debug → Smart photos shows "SUSPENDED" with **Retry the model**.
 - **Telemetry** (Debug tab → Telemetry, Share): a log that survives restarts — why Nightstand opened and closed, power events, photo changes with memory use, model load/unload, memory warnings, crashes, and Android's own record of why the app's process last ended (crash, out of memory, ANR…). Text only: no photos, names or message content.
+
+## v1.3.1
 - **Fix: always opened on Clock + weather.** Samsung's light sensor often reports 0 lux right after the screen turns on; that bogus first reading counted as red, so Photos was swapped for Weather on every launch. A first 0-lux reading now waits 1.5 s for a real one (still 0 → a truly dark room → red).
 - **Red overrides, doesn't select:** whenever red begins on Photos (at launch in a dark room or as the room darkens), Weather is shown instead; "last used" stays Photos, the display returns to Photos when red ends, and the next launch in daylight opens on Photos. Swiping to a view yourself makes it the new choice.
 
