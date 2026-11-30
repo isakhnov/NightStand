@@ -2,6 +2,7 @@
 
 ## v1.3.3
 - **Pull down on Home checks for a new version now** (was: at most once a day). Below the status: "up to date · checked 10:42".
+- **Version always matches the release:** CI now takes the app version from the release tag (v1.3.2 was tagged a minute before its version bump and reported itself as 1.3.1). Build number = major·10000 + minor·100 + patch.
 - **No more jump at the top of each minute:** burn-in protection used to move the whole picture 8 dp at every :00; it now drifts continuously around the same square (80 min a loop), too slowly to see.
 
 ## v1.3.2

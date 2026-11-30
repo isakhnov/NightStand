@@ -3,6 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+/** App version: the release tag in CI, else this default (keep it at the next release). */
+val appVersion: String = System.getenv("NIGHTSTAND_VERSION")?.removePrefix("v")
+    ?.takeIf { Regex("""\d+\.\d+(\.\d+)?""").matches(it) } ?: "1.3.3"
+
 android {
     namespace = "com.nightstand"
     compileSdk = 36
@@ -16,8 +20,12 @@ android {
         // foreground service started from BOOT_COMPLETED, full-screen intent,
         // overlay-permission background launch — is allowed at 35.
         targetSdk = 35
-        versionCode = 34
-        versionName = "1.3.3"
+        // The version comes from the release tag when CI builds a release
+        // (NIGHTSTAND_VERSION=v1.3.3), so the app can't disagree with the release
+        // (v1.3.2 was tagged before its bump and reported 1.3.1). Local builds
+        // use the default below. Code = major·10000 + minor·100 + patch.
+        versionName = appVersion
+        versionCode = appVersion.split('.').map { it.toInt() }.plus(listOf(0, 0)).let { it[0] * 10_000 + it[1] * 100 + it[2] }
         // The phone is arm64. Play services' LiteRT client brings a small JNI lib per ABI;
         // shipping only arm64 keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }
