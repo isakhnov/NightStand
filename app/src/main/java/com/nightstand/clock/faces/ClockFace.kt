@@ -66,7 +66,7 @@ object StandardFace : ClockFace {
 
 /** Registry of faces; the selected one is a preference (falls back to Standard). */
 object ClockFaces {
-    val all: List<ClockFace> = listOf(StandardFace)
+    val all: List<ClockFace> = listOf(StandardFace, MoonphaseChronoFace)
 
     fun byId(id: String?): ClockFace = all.firstOrNull { it.id == id } ?: StandardFace
 
