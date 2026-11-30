@@ -35,3 +35,18 @@ class BurnInShiftTest {
         assertTrue(abs(a - c) < 0.01f && abs(b - d) < 0.01f)
     }
 }
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
+class SweepSecondsTest {
+    @Test fun tickJumpsSweepGlidesInBeats() {
+        assertTrue(AnalogClock.secondDegrees(15, 900, sweep = false) == 90f)          // tick: whole seconds
+        assertTrue(AnalogClock.secondDegrees(15, 0, sweep = true) == 90f)
+        assertTrue(AnalogClock.secondDegrees(15, 500, sweep = true) == 93f)           // half-way to 16 s
+        assertTrue(AnalogClock.secondDegrees(15, 130, sweep = true) == 90.75f)       // one beat = 1/8 s
+        assertTrue(AnalogClock.secondDegrees(15, 124, sweep = true) == 90f)          // before the first beat
+        // no jump at the turn of a second: last beat → next second is one beat
+        assertTrue(abs(AnalogClock.secondDegrees(16, 0, true) - AnalogClock.secondDegrees(15, 999, true) - 0.75f) < 1e-4f)
+        assertTrue(AnalogClock.secondDegrees(59, 999, sweep = true) < 360f)
+    }
+}

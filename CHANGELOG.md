@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.4.1
+- **Sweeping second hand**, like a high-end automatic: it glides in 8 small steps a second (a 28,800 vph movement, as in Omega and Breitling calibres) instead of jumping once a second. Look → Clock → Second hand motion: **Sweep** (default) / Tick. The face redraws 8 times a second only while the second hand shows; "Second hand at night: off" still turns it off at night to save power.
+
 ## v1.4 — skip and like photos
 - **Like: a heart on the photo** (top-right, by day). Always there but faint; touching the photo brings it to full view and it fades back after 3 s. Tap it to like (fills pink, toast "Liked · shows more often · ★ in Gallery"); tap again to unlike. A liked photo shows more often (about 1 pick in 5 goes to a liked photo that has rested a day, plus a ranking boost), the model learns from it, and it is never hidden as a look-alike. Likes survive "Reset learning".
 - **Synced with the gallery's Favorites:** a like stars the photo on the phone (MediaStore favourite), and photos you star in the gallery count as liked. Android asks once to confirm — not possible over the lock screen, so likes are queued and confirmed in one prompt the next time Nightstand's settings open; allowing "Media management" (Views → Photos ⚙ → Likes) skips the prompt. Switch: "Also star in the gallery".

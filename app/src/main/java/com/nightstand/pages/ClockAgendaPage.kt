@@ -33,6 +33,8 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
     override val pageId = ID
     override val needsSeconds get() =
         (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand) || timerTicking
+    override val sweepSeconds get() =
+        Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand && Prefs.sweepSeconds(context)
 
     private val clockPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.heavy }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.semibold }
@@ -57,7 +59,7 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
             val r = minOf(split - pad * 2, bottom - pad) / 2
             val cx = pad + split / 2 - pad / 2; val cy = pad / 2 + (bottom) / 2
-            AnalogClock.draw(c, cx, cy, r, now, p, showSeconds = showSecondHand) { cv ->
+            AnalogClock.draw(c, cx, cy, r, now, p, showSeconds = showSecondHand, sweep = sweepSeconds) { cv ->
                 ClockOverlay.drawAnalog(context, cv, cx, cy, r, now, p, extras)
             }
         } else {

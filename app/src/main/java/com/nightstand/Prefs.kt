@@ -172,4 +172,8 @@ object Prefs {
     /** Hearts on the stand also star the photo in the phone's gallery (Favorites). */
     fun likeSyncGallery(c: Context) = sp(c).getBoolean("likeSyncGallery", true)
     fun setLikeSyncGallery(c: Context, v: Boolean) = sp(c).edit().putBoolean("likeSyncGallery", v).apply()
+
+    /** Second hand sweeps like a mechanical watch (8 beats/s) instead of ticking once a second. */
+    fun sweepSeconds(c: Context) = sp(c).getBoolean("sweepSeconds", true)
+    fun setSweepSeconds(c: Context, v: Boolean) = sp(c).edit().putBoolean("sweepSeconds", v).apply()
 }

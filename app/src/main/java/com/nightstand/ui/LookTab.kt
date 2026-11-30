@@ -93,6 +93,11 @@ fun LookTab(s: SettingsScope) {
                 SettingRow("Second hand", "Analog only") {
                     Switch(seconds, { seconds = it; Prefs.setSecondHand(c, it); version++ }, enabled = analog)
                 }
+                var sweep by remember { mutableStateOf(Prefs.sweepSeconds(c)) }
+                SettingRow("Second hand motion", if (sweep) "Sweeps like a mechanical watch (8 beats a second)" else "Ticks once a second")
+                Segmented(listOf("Sweep", "Tick"), if (sweep) 0 else 1, {
+                    sweep = it == 0; Prefs.setSweepSeconds(c, sweep); version++
+                })
                 var secNight by remember { mutableStateOf(Prefs.secondHandAtNight(c)) }
                 SettingRow("Second hand at night", "Off saves power: the face then redraws once a minute") {
                     Switch(secNight, { secNight = it; Prefs.setSecondHandAtNight(c, it); version++ }, enabled = analog && seconds)

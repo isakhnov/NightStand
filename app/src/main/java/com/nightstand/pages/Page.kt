@@ -40,6 +40,8 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
         set(v) { field = v; invalidate() }
 
     open val needsSeconds: Boolean get() = false
+    /** Redraw at the sweep's beat rate (analog face with a sweeping second hand showing). */
+    open val sweepSeconds: Boolean get() = false
     open fun onShown() {}
     open fun onHidden() {}
     open fun onTick() = invalidate()

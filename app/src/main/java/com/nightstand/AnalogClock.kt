@@ -22,6 +22,7 @@ object AnalogClock {
     /** [overlay] draws between the dial and the hands (alarm/timer additions). */
     fun draw(
         c: Canvas, cx: Float, cy: Float, r: Float, t: Calendar, p: Palette, showSeconds: Boolean,
+        sweep: Boolean = false,
         overlay: ((Canvas) -> Unit)? = null,
     ) {
         // Ticks
@@ -64,7 +65,7 @@ object AnalogClock {
         if (showSeconds) {
             hand.color = p.second
             hand.strokeWidth = r * 0.012f
-            val a = Math.toRadians(sec * 6.0)
+            val a = Math.toRadians(secondDegrees(sec, t.get(Calendar.MILLISECOND), sweep).toDouble())
             c.drawLine(
                 cx - (sin(a) * r * 0.12f).toFloat(), cy + (cos(a) * r * 0.12f).toFloat(),
                 cx + (sin(a) * r * 0.93f).toFloat(), cy - (cos(a) * r * 0.93f).toFloat(), hand
@@ -75,6 +76,18 @@ object AnalogClock {
         hand.color = p.background
         c.drawCircle(cx, cy, r * 0.014f, hand)
     }
+
+    /** Beats per second of the sweep — a 28,800 vph automatic (Omega, Breitling). */
+    const val BEATS = 8
+    const val BEAT_MS = 1000L / BEATS
+
+    /**
+     * Pure: second-hand angle. Ticking: whole seconds. Sweeping: advances in
+     * 1/[BEATS] s steps, like a mechanical movement — smooth to the eye without
+     * redrawing every frame.
+     */
+    fun secondDegrees(sec: Int, ms: Int, sweep: Boolean): Float =
+        if (!sweep) sec * 6f else (sec + (ms / BEAT_MS) / BEATS.toFloat()) * 6f
 
     private fun drawHand(c: Canvas, cx: Float, cy: Float, deg: Float, len: Float, width: Float, r: Float) {
         val a = Math.toRadians(deg.toDouble())

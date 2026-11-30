@@ -62,11 +62,19 @@ class NightstandActivity : Activity(), SensorEventListener {
 
     /** Per-second redraw, only while the visible page has a second hand. */
     private val secondTick = object : Runnable {
+        private var lastSecond = -1L
         override fun run() {
             val page = container.current ?: return
             if (!page.needsSeconds) return
-            page.onTick()
-            main.postDelayed(this, 1000 - System.currentTimeMillis() % 1000)
+            val now = System.currentTimeMillis()
+            if (page.sweepSeconds) {
+                // Sweep: redraw on each beat (8/s); the page's per-second work still runs once a second.
+                if (now / 1000 != lastSecond) { lastSecond = now / 1000; page.onTick() } else page.invalidate()
+                main.postDelayed(this, AnalogClock.BEAT_MS - now % AnalogClock.BEAT_MS)
+            } else {
+                page.onTick()
+                main.postDelayed(this, 1000 - now % 1000)
+            }
         }
     }
 
