@@ -53,6 +53,8 @@ class EmbedderHost(
     private val factory: () -> Embedder?,
     private val worker: Worker,
     private val idleMs: Long = 30_000L,
+    /** Telemetry sink (model load/unload/failure); no-op in tests. */
+    private val log: (String) -> Unit = {},
 ) {
     enum class State { UNLOADED, LOADED, FAILED }
 
@@ -66,8 +68,9 @@ class EmbedderHost(
     fun embed(thumb: Bitmap): FloatArray? {
         if (state == State.FAILED) return null
         val e = embedder ?: runCatching { factory() }.onFailure { lastError = it.toString() }.getOrNull().also {
-            if (it == null) { state = State.FAILED; return null }
+            if (it == null) { state = State.FAILED; log("model load FAILED: $lastError"); return null }
             embedder = it; loads++; state = State.LOADED
+            log("model loaded (#$loads)")
         }!!
         worker.remove(idleClose)
         val t0 = SystemClock.elapsedRealtime()
@@ -78,8 +81,9 @@ class EmbedderHost(
     }
 
     /** Release the interpreter (and its ~tens of MB). Safe to call any time on the worker. */
-    fun close(@Suppress("UNUSED_PARAMETER") why: String = "") {
+    fun close(why: String = "") {
         worker.remove(idleClose)
+        if (embedder != null) log("model unloaded ($why)")
         embedder?.let { runCatching { it.close() } }
         embedder = null
         if (state == State.LOADED) state = State.UNLOADED

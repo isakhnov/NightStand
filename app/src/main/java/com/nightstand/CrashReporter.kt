@@ -16,7 +16,19 @@ import java.util.Locale
 class NightstandApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        Telemetry.init(this)
         CrashReporter.install(this)
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // RUNNING_* levels while visible = the system is short of memory; we may be next.
+        WatcherService.log("onTrimMemory level=$level ${Telemetry.mem()}")
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        WatcherService.log("onLowMemory ${Telemetry.mem()}")
     }
 }
 
@@ -34,6 +46,7 @@ object CrashReporter {
                     "  v$ver  thread=${thread.name}\n"
                 // commit(), not apply(): the process is about to die.
                 sp(app).edit().putString(KEY, head + sw.toString().take(12_000)).commit()
+                Telemetry.writeNow("CRASH thread=${thread.name} ${Telemetry.mem()}\n" + sw.toString().take(4_000))
             }
             previous?.uncaughtException(thread, e)
         }

@@ -111,8 +111,12 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         loading = true
         val panelMax = (maxOf(width, height) * 1.2f).toInt().coerceIn(1200, 2600)
         engine.night = palette.night
+        val t0 = SystemClock.uptimeMillis()
         engine.next(panelMax) { pick ->
             loading = false
+            com.nightstand.WatcherService.log("photo " + (pick?.let {
+                "id=${it.id} ${it.bitmap.width}x${it.bitmap.height} ${it.bitmap.config} smart=${it.smart}"
+            } ?: "none") + " in ${SystemClock.uptimeMillis() - t0} ms ${com.nightstand.Telemetry.mem()}")
             message = when {
                 !PhotoLibrary.isGranted(context) -> "Allow photos in Nightstand setup"
                 pick == null && cur == null -> "No photos found for this source"

@@ -78,11 +78,19 @@ class NightstandActivity : Activity(), SensorEventListener {
     private val onAlarmChanged: () -> Unit = { refreshAlarm() }
     /** Motion to wake: a bump brightens the night display like a tap (Look → Night mode). */
     private val onNudge: () -> Unit = { if (Prefs.motionToWake(this)) boost() }
-    private val hide: () -> Unit = { if (!isFinishing) finish() }
+    private val hide: () -> Unit = { if (!isFinishing) close("hide request") }
+
+    /** Every deliberate close goes through here, so the log says why. */
+    private fun close(why: String) {
+        WatcherService.log("Nightstand finishing: $why")
+        finish()
+    }
     private val endBoost = Runnable { boosted = false; applyBrightness() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WatcherService.log("Nightstand onCreate${if (savedInstanceState != null) " (recreated with saved state)" else ""} " +
+            "last=${Prefs.lastPage(this)} ${Telemetry.mem()}")
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -122,6 +130,7 @@ class NightstandActivity : Activity(), SensorEventListener {
 
     override fun onStart() {
         super.onStart()
+        WatcherService.log("Nightstand onStart page=${container.current?.pageId}")
         registerReceiver(tick, IntentFilter().apply {
             addAction(Intent.ACTION_TIME_TICK)
             addAction(Intent.ACTION_TIME_CHANGED)
@@ -163,14 +172,15 @@ class NightstandActivity : Activity(), SensorEventListener {
         // it again next time the phone is locked on the stand.
         val screenOff = !getSystemService(PowerManager::class.java).isInteractive
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (!screenOff && !locked && !isChangingConfigurations) finish()
+        WatcherService.log("Nightstand onStop screenOff=$screenOff locked=$locked finishing=$isFinishing")
+        if (!screenOff && !locked && !isChangingConfigurations) close("stopped while unlocked & screen on (user left)")
     }
 
     override fun onDestroy() {
         if (StandByState.hideRequest === hide) StandByState.hideRequest = null
         StandByState.setVisible(false)
         main.removeCallbacksAndMessages(null)
-        WatcherService.log("Nightstand closed")
+        WatcherService.log("Nightstand closed (onDestroy finishing=$isFinishing config=$isChangingConfigurations) ${Telemetry.mem()}")
         super.onDestroy()
     }
 
@@ -341,9 +351,9 @@ class NightstandActivity : Activity(), SensorEventListener {
         val km = getSystemService(KeyguardManager::class.java)
         if (km.isKeyguardLocked) {
             km.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-                override fun onDismissSucceeded() = finish()
+                override fun onDismissSucceeded() = close("double-tap unlock")
             })
-        } else finish()
+        } else close("double-tap")
     }
 
     private fun hideSystemBars() {

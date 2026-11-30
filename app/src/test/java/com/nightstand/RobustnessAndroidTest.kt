@@ -118,6 +118,34 @@ class RobustnessAndroidTest {
         controller.destroy()
     }
 
+    // --- a full battery on a Qi pad: power blips must not close Nightstand ---
+    @Test fun watcher_ignoresShortPowerBlips_closesOnRealUnplug() {
+        val app = c as Application
+        fun battery(plugged: Boolean) = app.sendStickyBroadcast(Intent(Intent.ACTION_BATTERY_CHANGED)
+            .putExtra(android.os.BatteryManager.EXTRA_PLUGGED, if (plugged) android.os.BatteryManager.BATTERY_PLUGGED_WIRELESS else 0)
+            .putExtra(android.os.BatteryManager.EXTRA_LEVEL, 100).putExtra(android.os.BatteryManager.EXTRA_SCALE, 100))
+        val looper = shadowOf(Looper.getMainLooper())
+        battery(true)
+        val controller = Robolectric.buildService(WatcherService::class.java).create()
+        app.sendBroadcast(Intent(Intent.ACTION_POWER_CONNECTED)); looper.idle()
+        var hides = 0
+        StandByState.hideRequest = { hides++ }
+        // Pad tops up: power off 4 s, back on.
+        battery(false); app.sendBroadcast(Intent(Intent.ACTION_POWER_DISCONNECTED))
+        looper.idleFor(java.time.Duration.ofSeconds(4))
+        battery(true); app.sendBroadcast(Intent(Intent.ACTION_POWER_CONNECTED))
+        looper.idleFor(java.time.Duration.ofSeconds(30))
+        assertEquals("blip ignored", 0, hides)
+        // Really unplugged: closes after the grace period.
+        battery(false); app.sendBroadcast(Intent(Intent.ACTION_POWER_DISCONNECTED))
+        looper.idleFor(java.time.Duration.ofSeconds(5))
+        assertEquals("still waiting", 0, hides)
+        looper.idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals("closed after grace", 1, hides)
+        StandByState.hideRequest = null
+        controller.destroy()
+    }
+
     // --- display screen lifecycle ---
     @Test fun nightstand_everyStartPageAndNightModeOpensAndCloses() {
         for (e in PageRegistry.all) for (night in listOf(true, false)) {
@@ -125,7 +153,7 @@ class RobustnessAndroidTest {
             StandByState.forceNight = night
             val ctl = Robolectric.buildActivity(NightstandActivity::class.java).setup()
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
-            StandByState.requestHide() // charger pulled
+            StandByState.requestHide("test") // charger pulled
             assertTrue("${e.id} night=$night finishes on hide", ctl.get().isFinishing)
             ctl.pause().stop().destroy()
         }

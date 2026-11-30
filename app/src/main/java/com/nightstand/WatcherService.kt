@@ -50,8 +50,8 @@ class WatcherService : Service(), SensorEventListener {
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             when (i.action) {
-                Intent.ACTION_POWER_CONNECTED -> setCharging(true)
-                Intent.ACTION_POWER_DISCONNECTED -> setCharging(false)
+                Intent.ACTION_POWER_CONNECTED -> powerConnected()
+                Intent.ACTION_POWER_DISCONNECTED -> powerDisconnected()
                 Intent.ACTION_SCREEN_OFF -> { log("screen off"); updateWakeLock(); maybeLaunch(policy.onScreenOff()) }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> { updateWakeLock(); refreshLocked() }
                 android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> {
@@ -65,6 +65,7 @@ class WatcherService : Service(), SensorEventListener {
 
     override fun onCreate() {
         super.onCreate()
+        log("watcher service created ${Telemetry.mem()}")
         sensors = getSystemService(SensorManager::class.java)
         keyguard = getSystemService(KeyguardManager::class.java)
         power = getSystemService(PowerManager::class.java)
@@ -90,9 +91,15 @@ class WatcherService : Service(), SensorEventListener {
         log("watcher started; charging=${policy.charging}")
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // intent == null: Android restarted the service after killing the process (START_STICKY).
+        log("watcher start #$startId${if (intent == null) " (restarted by Android after process death)" else ""}")
+        return START_STICKY
+    }
 
     override fun onDestroy() {
+        log("watcher service destroyed")
+        main.removeCallbacks(unplugConfirm)
         unregisterReceiver(receiver)
         StandByState.listener = null
         stopAccel()
@@ -110,11 +117,41 @@ class WatcherService : Service(), SensorEventListener {
         return (batt?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
     }
 
+    // --- unplug grace -------------------------------------------------------------
+    // A Qi pad at 100 % (and some cables) cuts power for a few seconds to top up,
+    // which Android reports as unplug + replug. Closing on that made Nightstand
+    // close and reopen every minute or so on a full battery. An unplug only counts
+    // once power stays off for UNPLUG_GRACE_MS; lifting the phone still closes it
+    // at once (posture).
+    private var unpluggedAt = -1L
+    private val unplugConfirm = Runnable {
+        if (!isPluggedIn()) { unpluggedAt = -1; setCharging(false) }
+        else { log("power back without a connect event: blip ignored"); unpluggedAt = -1 }
+    }
+
+    private fun powerDisconnected() {
+        if (!policy.charging) return
+        if (unpluggedAt < 0) unpluggedAt = android.os.SystemClock.elapsedRealtime()
+        log("power disconnected: waiting ${UNPLUG_GRACE_MS / 1000}s before closing")
+        main.removeCallbacks(unplugConfirm)
+        main.postDelayed(unplugConfirm, UNPLUG_GRACE_MS)
+    }
+
+    private fun powerConnected() {
+        if (unpluggedAt >= 0) {
+            main.removeCallbacks(unplugConfirm)
+            log("power blip ${android.os.SystemClock.elapsedRealtime() - unpluggedAt} ms: ignored (charger topping up?)")
+            unpluggedAt = -1
+            return
+        }
+        setCharging(true)
+    }
+
     private fun setCharging(on: Boolean) {
         log("power connected=$on")
         if (on) startAccel() else stopAccel()
         maybeLaunch(policy.onCharging(on))
-        if (!on) StandByState.requestHide()
+        if (!on) StandByState.requestHide("charger unplugged")
     }
 
     private fun refreshLocked() {
@@ -188,7 +225,7 @@ class WatcherService : Service(), SensorEventListener {
             if (definite || now - leftLandscapeAt > 3000) {
                 log("left landscape -> $p")
                 policy.onLandscape(false)
-                StandByState.requestHide()
+                StandByState.requestHide("left landscape -> $p")
             }
         }
     }
@@ -232,6 +269,8 @@ class WatcherService : Service(), SensorEventListener {
         const val SAMPLE_US = 200_000
         /** Batch up to 1 s in the sensor hub before waking the CPU. */
         const val BATCH_US = 1_000_000
+        /** How long power must stay off before an unplug closes Nightstand. */
+        const val UNPLUG_GRACE_MS = 12_000L
 
         fun log(msg: String) {
             Log.i(TAG, msg)

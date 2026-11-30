@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -137,6 +138,26 @@ fun DebugTab(s: SettingsScope) {
             SettingsCard(padding = 14) {
                 Text(logText.ifEmpty { "(empty — events appear here as they happen)" },
                     fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, lineHeight = 17.sp, color = Color(0xFFB9B9C0))
+            }
+
+            // Persistent telemetry: survives the app being closed/killed, incl. Android's exit reason.
+            var cleared by remember { mutableIntStateOf(0) }
+            val telemetry = remember(now / 5_000, cleared) { com.nightstand.Telemetry.text(120) }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp, start = 8.dp)) {
+                Text("TELEMETRY · survives restarts", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.weight(1f))
+                Text("CLEAR", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted,
+                    modifier = Modifier.padding(end = 18.dp).clickable { com.nightstand.Telemetry.clear(); cleared++ })
+                Text("SHARE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, modifier = Modifier.clickable {
+                    c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, "Nightstand telemetry")
+                        putExtra(Intent.EXTRA_TEXT, com.nightstand.Telemetry.text(1500))
+                    }, "Share telemetry").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                })
+            }
+            SettingsCard(padding = 14) {
+                Text(telemetry.ifEmpty { "(empty)" },
+                    fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 16.sp, color = Color(0xFFB9B9C0))
             }
             Spacer(Modifier.height(20.dp))
         }

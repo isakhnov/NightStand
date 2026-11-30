@@ -30,7 +30,10 @@ object StandByState {
     var watcherStartedAt = 0L
 
     fun setVisible(v: Boolean) = listener?.invoke(v)
-    fun requestHide() = hideRequest?.invoke()
+    fun requestHide(reason: String) {
+        WatcherService.log("hide requested: $reason")
+        hideRequest?.invoke()
+    }
     fun notifyChanged() = main.post { changeListeners.toList().forEach { it() } }
 
     /** Next alarm may have changed (recheck fired, clock notification seen). */
@@ -48,6 +51,7 @@ object StandByState {
     @Synchronized
     fun appendLog(msg: String) {
         log.addLast("${fmt.format(Date())}  $msg")
+        Telemetry.write(msg)
         while (log.size > 40) log.removeFirst()
     }
 

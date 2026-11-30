@@ -72,7 +72,7 @@ fun HomeTab(s: SettingsScope) {
                             c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(Intent.EXTRA_SUBJECT, "Nightstand crash report")
-                                putExtra(Intent.EXTRA_TEXT, report + "\n\n--- log ---\n" + com.nightstand.StandByState.logText())
+                                putExtra(Intent.EXTRA_TEXT, report + "\n\n--- telemetry ---\n" + com.nightstand.Telemetry.text(800))
                             }, "Share crash report").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }) { Text("Share report") }
                         androidx.compose.material3.OutlinedButton({ CrashReporter.clear(c); crash = null }) { Text("Dismiss") }

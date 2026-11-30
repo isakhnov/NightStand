@@ -52,7 +52,7 @@ class SmartPhotos internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: Random = Random.Default,
 ) {
-    val host = EmbedderHost(embedderFactory, worker)
+    val host = EmbedderHost(embedderFactory, worker, log = { com.nightstand.Telemetry.write("photos: $it ${com.nightstand.Telemetry.mem()}") })
     private var prompts: PromptTable? = null
     private var promptsTried = false
     private var head: OnlineHead? = null
