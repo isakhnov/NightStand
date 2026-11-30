@@ -150,7 +150,27 @@ fun SmartPhotoOptions(openHidden: () -> Unit, changed: () -> Unit) {
     }
     HorizontalDivider(color = Surface3)
     val n = counts
-    SettingRow("Hidden photos", n?.let { "${it.hiddenByYou} you swiped away · ${it.lookAlikes} look-alikes · ${it.bursts} in bursts" } ?: "…",
+    SectionTitle("Likes")
+    var syncGallery by remember { mutableStateOf(Prefs.likeSyncGallery(c)) }
+    val waiting = remember(syncGallery) { com.nightstand.photos.smart.FavoritesSync.pending(c).size }
+    SettingRow("Also star in the gallery", "Tap the heart on a photo (by day) to like it: it shows more often. " +
+        "This also marks it as a Favorite on the phone. Gallery favourites count as liked too." +
+        if (waiting > 0) "\n$waiting waiting — Android asks once when settings open" else "") {
+        Switch(syncGallery, { syncGallery = it; Prefs.setLikeSyncGallery(c, it) })
+    }
+    if (syncGallery && android.os.Build.VERSION.SDK_INT >= 31 && !android.provider.MediaStore.canManageMedia(c)) {
+        androidx.compose.material3.TextButton({
+            runCatching { c.startActivity(android.content.Intent(android.provider.Settings.ACTION_REQUEST_MANAGE_MEDIA,
+                android.net.Uri.parse("package:" + c.packageName)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        }) { Text("Skip Android's confirmation: allow Media management") }
+    }
+    if (waiting > 0 && com.nightstand.photos.smart.FavoritesSync.declined) {
+        androidx.compose.material3.TextButton({ com.nightstand.photos.smart.FavoritesSync.declined = false; syncGallery = Prefs.likeSyncGallery(c) }) {
+            Text("Sync $waiting now")
+        }
+    }
+
+    SettingRow("Hidden photos", n?.let { "${it.hiddenByYou} junk · ${it.skipped} skipped · ${it.lookAlikes} look-alikes · ${it.bursts} in bursts" } ?: "…",
         Modifier.clickable(onClick = openHidden)) {
         Icon(Icons.Filled.KeyboardArrowRight, null, tint = Muted)
     }

@@ -70,6 +70,30 @@ fun SettingsApp(initialTab: Tab = Tab.HOME) {
     val perms = remember(tick) { Permissions.list(c) }
     val missing = perms.count { !it.granted }
 
+    // Hearts from the stand → gallery favourites: one system request per batch (see FavoritesSync).
+    var favBatch by remember { mutableStateOf<List<android.net.Uri>>(emptyList()) }
+    val favLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
+        if (r.resultCode == android.app.Activity.RESULT_OK) com.nightstand.photos.smart.FavoritesSync.done(c, favBatch)
+        else com.nightstand.photos.smart.FavoritesSync.declined = true
+        com.nightstand.WatcherService.log("gallery favourites sync: ${favBatch.size} photo(s) → ${if (r.resultCode == android.app.Activity.RESULT_OK) "done" else "declined"}")
+        favBatch = emptyList(); tick++
+    }
+    androidx.compose.runtime.LaunchedEffect(tick) {
+        val sync = com.nightstand.photos.smart.FavoritesSync
+        if (favBatch.isNotEmpty() || sync.declined || !Prefs.likeSyncGallery(c)) return@LaunchedEffect
+        val (add, remove) = sync.split(sync.pending(c))
+        val (uris, value) = when {
+            add.isNotEmpty() -> add to true
+            remove.isNotEmpty() -> remove to false
+            else -> return@LaunchedEffect
+        }
+        val pi = sync.request(c, uris, value)
+        if (pi == null) { sync.done(c, uris); return@LaunchedEffect } // photos gone: drop them
+        favBatch = uris
+        runCatching { favLauncher.launch(androidx.activity.result.IntentSenderRequest.Builder(pi).build()) }
+            .onFailure { favBatch = emptyList() }
+    }
+
     val scope = SettingsScope(
         tick = tick, perms = perms,
         refresh = { tick++; showDebug = Prefs.showDebug(c) },

@@ -1,6 +1,8 @@
 # Changelog
 
-## v1.4 — skip a photo
+## v1.4 — skip and like photos
+- **Like: a heart on the photo** (top-right, by day). Always there but faint; touching the photo brings it to full view and it fades back after 3 s. Tap it to like (fills pink, toast "Liked · shows more often · ★ in Gallery"); tap again to unlike. A liked photo shows more often (about 1 pick in 5 goes to a liked photo that has rested a day, plus a ranking boost), the model learns from it, and it is never hidden as a look-alike. Likes survive "Reset learning".
+- **Synced with the gallery's Favorites:** a like stars the photo on the phone (MediaStore favourite), and photos you star in the gallery count as liked. Android asks once to confirm — not possible over the lock screen, so likes are queued and confirmed in one prompt the next time Nightstand's settings open; allowing "Media management" (Views → Photos ⚙ → Likes) skips the prompt. Switch: "Also star in the gallery".
 - **Swipe up on a photo: "not this one again".** For a good photo you've just seen enough: only that photo (and its burst — near-identical shots seconds apart) stops showing. Nothing is learned: no look-alikes hidden, the model isn't taught it's junk. Swipe down still means junk (hides look-alikes, teaches the model). The photo flies up, a lighter tick, toast "Won't show this one again · Undo". By day only, like swipe down.
 - **Hidden photos** (Views → Photos ⚙) has a **Skipped** tab; restoring a skip just lets it show again (it isn't a "like").
 

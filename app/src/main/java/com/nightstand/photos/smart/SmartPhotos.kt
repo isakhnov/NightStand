@@ -13,7 +13,8 @@ import java.util.Calendar
 import kotlin.random.Random
 
 /** A photo the Photos page can show. */
-data class Candidate(val id: Long, val uri: Uri, val takenMs: Long, val bucket: String?)
+/** [favorite]: starred in the phone's gallery (MediaStore IS_FAVORITE) — counts as liked. */
+data class Candidate(val id: Long, val uri: Uri, val takenMs: Long, val bucket: String?, val favorite: Boolean = false)
 
 /** Where photos come from (MediaStore in the app; a fake in tests). */
 interface PhotoSource {
@@ -73,8 +74,8 @@ class SmartPhotos internal constructor(
     @Volatile var lastMode = "—"; private set
     @Volatile var trickledTonight = 0; private set
 
-    class Scored(val c: Candidate, val e: FloatArray, val logit: Float, val lastShown: Long, val zsTop: String?)
-    class Pick(val id: Long, val bitmap: Bitmap, val smart: Boolean, val note: String?)
+    class Scored(val c: Candidate, val e: FloatArray, val logit: Float, val lastShown: Long, val zsTop: String?, val liked: Boolean = false)
+    class Pick(val id: Long, val bitmap: Bitmap, val smart: Boolean, val note: String?, val liked: Boolean = false)
 
     // --- public API (any thread) ----------------------------------------------------
 
@@ -96,6 +97,16 @@ class SmartPhotos internal constructor(
         ui.invoke(Runnable { cb(id) })
     }
 
+    /**
+     * Heart: like / unlike. A like is a strong positive label (the head learns
+     * from it), pins the photo (never hidden as a look-alike) and makes it show
+     * more often. With Gallery sync on, it's queued for the phone's favourites.
+     */
+    fun like(mediaId: Long, on: Boolean, cb: (Boolean) -> Unit = {}) = worker.post {
+        val ok = safe { likeBlocking(mediaId, on) } ?: false
+        ui.invoke(Runnable { cb(ok) })
+    }
+
     /** Swipe-up: never show this photo (and its burst) again; nothing is learned. [cb] gets the label id for Undo. */
     fun skip(mediaId: Long, cb: (Long) -> Unit = {}) = worker.post {
         val id = safe { skipBlocking(mediaId) } ?: return@post
@@ -107,7 +118,7 @@ class SmartPhotos internal constructor(
     fun restore(ids: Collection<Long>, cb: () -> Unit = {}) = worker.post { safe { restoreBlocking(ids) }; ui.invoke(Runnable(cb)) }
 
     fun resetLearning(cb: () -> Unit = {}) = worker.post {
-        safe { db.resetLearning(clock()); head = null; swiped = null; look.clear() }
+        safe { db.resetLearning(clock()); head = null; swiped = null; likedCache = null; look.clear() }
         ui.invoke(Runnable(cb))
     }
 
@@ -120,7 +131,7 @@ class SmartPhotos internal constructor(
     /** Import learning from JSON; caches are dropped so the head and look-alikes reload. */
     fun importLearning(json: String, cb: (Result<LearningBackup.Result>) -> Unit) = worker.post {
         val r = runCatching { LearningBackup.import(app, db, json, clock()) }
-        if (r.isSuccess) { head = null; swiped = null; look.clear() }
+        if (r.isSuccess) { head = null; swiped = null; likedCache = null; look.clear() }
         ui.invoke(Runnable { cb(r) })
     }
 
@@ -158,7 +169,7 @@ class SmartPhotos internal constructor(
             fillLook()
             val now = clock()
             val s = look.take(stillOk = ::stillOk) {
-                Scoring.rank(it.logit, it.e, it.c.takenMs, it.lastShown, recentShown, now, random.nextFloat() * 0.3f)
+                Scoring.rank(it.logit, it.e, it.c.takenMs, it.lastShown, recentShown, now, random.nextFloat() * 0.3f, it.liked)
             } ?: bestFromDb()
             if (s != null) {
                 val bmp = source.decode(s.c, maxSide)
@@ -166,7 +177,8 @@ class SmartPhotos internal constructor(
                     lastMode = "smart"
                     db.markShown(s.c.id, now)
                     recentShown.addLast(s.e); while (recentShown.size > 10) recentShown.removeFirst()
-                    return Pick(s.c.id, bmp, true, s.zsTop)
+                    lastPickId = s.c.id
+                    return Pick(s.c.id, bmp, true, s.zsTop, s.liked)
                 }
             }
             lastMode = if (host.state == EmbedderHost.State.FAILED) "random (model failed)" else "random (nothing eligible)"
@@ -181,6 +193,16 @@ class SmartPhotos internal constructor(
 
     private fun randomPick(maxSide: Int): Pick? {
         val hidden = db.hiddenIds()
+        // Smart off: liked photos still come up more often (1 pick in 5).
+        if (random.nextFloat() < 0.2f) {
+            val liked = byTime.filter { isLiked(it) && it.id !in hidden && it.id != lastPickId &&
+                (db.get(it.id)?.lastShownAt ?: 0L).let { t -> t <= 0 || clock() - t >= LIKED_REST_MS } }
+            liked.randomOrNull(random)?.let { c -> source.decode(c, maxSide)?.let { bmp ->
+                db.get(c.id)?.let { db.markShown(c.id, clock()) }
+                lastPickId = c.id
+                return Pick(c.id, bmp, false, null, liked = true)
+            } }
+        }
         var guard = byTime.size + 1
         while (guard-- > 0) {
             if (queue.isEmpty()) queue = ArrayDeque(byTime.shuffled(random))
@@ -188,7 +210,8 @@ class SmartPhotos internal constructor(
             if (c.id in hidden) continue
             val bmp = source.decode(c, maxSide) ?: continue
             db.get(c.id)?.let { db.markShown(c.id, clock()) }
-            return Pick(c.id, bmp, false, null)
+            lastPickId = c.id
+            return Pick(c.id, bmp, false, null, isLiked(c))
         }
         return null
     }
@@ -206,8 +229,19 @@ class SmartPhotos internal constructor(
     }
 
     private fun nextCandidate(): Candidate? {
+        // Liked photos get extra turns: about 1 in [LIKED_SHARE], if not shown in the last day.
+        if (random.nextFloat() < LIKED_SHARE) likedCandidate()?.let { return it }
         if (queue.isEmpty()) queue = ArrayDeque(byTime.shuffled(random))
         return queue.removeFirstOrNull()
+    }
+
+    /** A liked photo that's rested a day and isn't already lined up; null if none. */
+    private fun likedCandidate(): Candidate? {
+        val now = clock()
+        val lined = look.items.map { it.c.id }.toSet()
+        return byTime.filter { isLiked(it) && it.id !in lined && it.id != lastPickId }
+            .filter { (db.get(it.id)?.lastShownAt ?: 0L).let { t -> t <= 0 || now - t >= LIKED_REST_MS } }
+            .randomOrNull(random)
     }
 
     private fun fillLook() {
@@ -243,7 +277,7 @@ class SmartPhotos internal constructor(
         }
         val logit = Scoring.logit(row.zsMargin, head().logit(e), if (row.pinned) -1f else nearest, radius)
         if (!row.pinned && !Scoring.eligible(logit, night)) return null
-        return Scored(c, e, logit, row.lastShownAt, row.zsTop)
+        return Scored(c, e, logit, row.lastShownAt, row.zsTop, isLiked(c))
     }
 
     private fun stillOk(s: Scored): Boolean {
@@ -257,7 +291,7 @@ class SmartPhotos internal constructor(
         return db.rows("state IN (0,3) OR pinned=1", order = "RANDOM()", limit = 200)
             .filter { it.modelVersion == ModelStore.VERSION }
             .mapNotNull { r -> byId[r.mediaId]?.let { judge(it, r) } }
-            .maxByOrNull { Scoring.rank(it.logit, it.e, it.c.takenMs, it.lastShown, recentShown, now) }
+            .maxByOrNull { Scoring.rank(it.logit, it.e, it.c.takenMs, it.lastShown, recentShown, now, liked = it.liked) }
     }
 
     // --- scoring ------------------------------------------------------------------------
@@ -358,6 +392,39 @@ class SmartPhotos internal constructor(
         return label
     }
 
+    private var likedCache: Set<Long>? = null
+    private var lastPickId = -1L
+
+    /** Liked here (heart) or starred in the gallery. */
+    internal fun isLiked(c: Candidate) = c.favorite || c.id in likedIds()
+
+    private fun likedIds(): Set<Long> = likedCache
+        ?: db.liveLabels(PhotoIndexDb.V_LIKE).map { it.mediaId }.toSet().also { likedCache = it }
+
+    private fun likeBlocking(mediaId: Long, on: Boolean): Boolean {
+        val now = clock()
+        refreshCandidates()
+        val c = byId[mediaId]
+        db.ensure(mediaId, c?.uri?.toString(), c?.takenMs ?: 0)
+        val live = db.liveLabels(PhotoIndexDb.V_LIKE).filter { it.mediaId == mediaId }
+        if (on && live.isEmpty()) {
+            db.addLabel(mediaId, db.get(mediaId)?.groupId ?: mediaId, PhotoIndexDb.V_LIKE, "heart", 2f, now)
+            db.setPinned(listOf(mediaId))
+        } else if (!on && live.isNotEmpty()) {
+            db.supersede(live.map { it.id }, db.addLabel(mediaId, mediaId, PhotoIndexDb.V_UNDO, "unheart", 0f, now))
+        }
+        likedCache = null
+        // Our copy of the gallery flag follows the heart (the real one syncs later).
+        c?.let { old ->
+            val upd = old.copy(favorite = on)
+            byId = byId + (mediaId to upd)
+            byTime = byTime.map { if (it.id == mediaId) upd else it }
+        }
+        if (Prefs.likeSyncGallery(app)) FavoritesSync.enqueue(app, c?.uri ?: com.nightstand.photos.PhotoLibrary.uri(mediaId), on)
+        refitHead()
+        return on
+    }
+
     /** Hide every scored photo within the radius of [e] (unless the user restored it). */
     private fun suppress(e: FloatArray, label: Long, now: Long) {
         val radius = Prefs.photoLookAlike(app).cos
@@ -432,7 +499,7 @@ class SmartPhotos internal constructor(
             OnlineHead.Example(it, y, w, Scoring.prior(db.get(id)!!.zsMargin))
         }
         val neg = labels.filter { it.value == PhotoIndexDb.V_DISCARD }.distinctBy { it.groupId }.mapNotNull { ex(it.mediaId, 0f, it.weight) }
-        val pos = labels.filter { it.value == PhotoIndexDb.V_SHOW }.mapNotNull { ex(it.mediaId, 1f, it.weight) }
+        val pos = labels.filter { it.value == PhotoIndexDb.V_SHOW || it.value == PhotoIndexDb.V_LIKE }.mapNotNull { ex(it.mediaId, 1f, it.weight) }
         val labelled = labels.map { it.mediaId }.toSet()
         val anchorRows = db.rows("state=0 AND embedding IS NOT NULL AND zs_margin>0 AND model_version=?", arrayOf(ModelStore.VERSION),
             order = "show_count DESC, RANDOM()", limit = 200).filter { it.mediaId !in labelled }
@@ -479,6 +546,9 @@ class SmartPhotos internal constructor(
     companion object {
         const val EMBED_DIM = 512
         const val TRICKLE_CAP = 300
+        /** Share of picks offered to liked photos (heart / gallery favourite). */
+        const val LIKED_SHARE = 0.2f
+        const val LIKED_REST_MS = 86_400_000L
         const val TRICKLE_START_MS = 5_000L
 
         /** Nights run evening → morning: the key changes at noon. */

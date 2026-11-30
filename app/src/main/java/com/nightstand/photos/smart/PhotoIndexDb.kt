@@ -26,7 +26,9 @@ class PhotoIndexDb(context: Context, name: String? = NAME) :
         const val SKIPPED = 4
         const val V_DISCARD = 0; const val V_SHOW = 1
         /** Label for a swipe-up skip; never used to train the model. */
-        const val V_SKIP = 2; const val V_UNDO = -2; const val V_RESET = -3
+        const val V_SKIP = 2
+        /** Heart on the stand: a strong positive label; the photo shows more often. */
+        const val V_LIKE = 3; const val V_UNDO = -2; const val V_RESET = -3
     }
 
     override fun onConfigure(db: SQLiteDatabase) { db.enableWriteAheadLogging() }
@@ -236,7 +238,8 @@ class PhotoIndexDb(context: Context, name: String? = NAME) :
         db.beginTransaction()
         try {
             val reset = addLabel(-1, -1, V_RESET, "reset", 0f, now)
-            db.execSQL("UPDATE label SET superseded_by=? WHERE superseded_by IS NULL AND id<>?", arrayOf<Any>(reset, reset))
+            // Likes and skips are choices, not learning: they survive a reset.
+            db.execSQL("UPDATE label SET superseded_by=? WHERE superseded_by IS NULL AND id<>? AND value NOT IN ($V_LIKE,$V_SKIP)", arrayOf<Any>(reset, reset))
             db.execSQL("UPDATE photo SET state=0, suppressed_by=NULL, hidden_at=NULL, pinned=0 WHERE state IN ($HIDDEN,$LOOKALIKE)")
             db.execSQL("UPDATE photo SET head_score=0")
             db.delete("online_head", null, null)

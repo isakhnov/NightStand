@@ -168,4 +168,8 @@ object Prefs {
     fun setMessageStyle(c: Context, s: com.nightstand.messages.MessageStyle) = sp(c).edit()
         .putBoolean("msgOn", s.on).putBoolean("msgVertical", s.vertical)
         .putBoolean("msgOverlay", s.overlay).putBoolean("msgFading", s.fading).apply()
+
+    /** Hearts on the stand also star the photo in the phone's gallery (Favorites). */
+    fun likeSyncGallery(c: Context) = sp(c).getBoolean("likeSyncGallery", true)
+    fun setLikeSyncGallery(c: Context, v: Boolean) = sp(c).edit().putBoolean("likeSyncGallery", v).apply()
 }

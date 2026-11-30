@@ -45,12 +45,13 @@ object PhotoLibrary {
         val (sel, args) = selection(c)
         val out = mutableListOf<Candidate>()
         c.contentResolver.query(
-            coll, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media.BUCKET_ID),
+            coll, arrayOf(MediaStore.Images.Media._ID, MediaStore.Images.Media.DATE_TAKEN, MediaStore.Images.Media.BUCKET_ID,
+                MediaStore.MediaColumns.IS_FAVORITE),
             sel, args, null,
         )?.use { cur ->
             while (cur.moveToNext()) {
                 val id = cur.getLong(0)
-                out += Candidate(id, ContentUris.withAppendedId(coll, id), cur.getLong(1), cur.getString(2))
+                out += Candidate(id, ContentUris.withAppendedId(coll, id), cur.getLong(1), cur.getString(2), cur.getInt(3) == 1)
             }
         }
         return out

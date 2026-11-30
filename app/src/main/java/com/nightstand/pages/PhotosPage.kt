@@ -41,6 +41,19 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         private const val QUICK_FADE_MS = 300L
         private const val FALL_MS = 180L
         const val TOAST_MS = 6_000L
+        const val LIKE_TOAST_MS = 2_500L
+        const val LIKE_PINK = 0xFFFF4D6A.toInt()
+        /** Heart at full strength after a touch, then fades back to [HEART_FAINT]. */
+        const val HEART_SHOW_MS = 3_000L
+        const val HEART_FADE_MS = 600L
+        const val HEART_FAINT = 0.3f
+
+        /** Pure: heart opacity [HEART_SHOW_MS] after a touch fading to faint. */
+        fun heartAlpha(now: Long, until: Long): Float = when {
+            now <= until - HEART_FADE_MS -> 1f
+            now >= until -> HEART_FAINT
+            else -> HEART_FAINT + (1f - HEART_FAINT) * (until - now) / HEART_FADE_MS.toFloat()
+        }
         /** A photo can't be swiped away in its first moments (you must have seen it). */
         const val GUARD_MS = 600L
         const val COMMIT_FRACTION = 0.35f
@@ -80,7 +93,15 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     private var fallDir = 1
 
     /** [skip]: swiped up ("not this one again") rather than down ("junk"). */
-    private class Toast(val labelId: Long, val mediaId: Long, val bitmap: Bitmap, val until: Long, val smart: Boolean, val skip: Boolean = false)
+    private class Toast(val labelId: Long, val mediaId: Long, val bitmap: Bitmap, val until: Long, val smart: Boolean,
+                        val skip: Boolean = false, val like: Boolean? = null)
+
+    // heart (like): faint by day, full while touched, fades back
+    private var curLiked = false
+    private var heartUntil = 0L
+    private val heartRect = RectF()
+    private val heartPath = Path()
+    private val heartPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var toast: Toast? = null
     private val toastRect = RectF()
     private val undoRect = RectF()
@@ -94,7 +115,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
 
     /** Preview/test: show [b] as if loaded [ageMs] ago ([mediaId] makes it swipeable). */
     internal fun showForPreview(b: Bitmap, ageMs: Long, mediaId: Long = -1) {
-        cur = b; curId = mediaId; prev = null; shownAt = SystemClock.uptimeMillis() - ageMs
+        cur = b; curId = mediaId; prev = null; shownAt = SystemClock.uptimeMillis() - ageMs; curLiked = false
     }
 
     internal val currentId get() = curId
@@ -136,7 +157,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
                 else -> null
             }
             if (pick != null) {
-                prev = cur; cur = pick.bitmap; curId = pick.id
+                prev = cur; cur = pick.bitmap; curId = pick.id; curLiked = pick.liked
                 fadeMs = if (quick) QUICK_FADE_MS else FADE_MS
                 shownAt = SystemClock.uptimeMillis(); panDir = -panDir
             }
@@ -185,6 +206,20 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         }
     }
 
+    /** The heart shows by day on a real photo (not at night: no photo gestures then). */
+    private fun heartVisible() = !palette.night && cur != null && curId >= 0
+
+    private fun toggleLike() {
+        val id = curId; val bmp = cur ?: return
+        val on = !curLiked
+        curLiked = on
+        heartUntil = SystemClock.uptimeMillis() + HEART_SHOW_MS
+        performHapticFeedback(if (on) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.CLOCK_TICK)
+        engine.like(id, on)
+        toast = Toast(-1, id, bmp, SystemClock.uptimeMillis() + LIKE_TOAST_MS, smart = false, like = on)
+        invalidate(); postInvalidateDelayed(LIKE_TOAST_MS + 50)
+    }
+
     private fun skipCurrent() {
         val id = curId; val bmp = cur ?: return
         performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK) // lighter than junk
@@ -219,6 +254,11 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     }
 
     override fun onTapAt(x: Float, y: Float): Boolean {
+        val lx = x - shiftX; val ly = y - shiftY
+        val now = SystemClock.uptimeMillis()
+        if (heartVisible() && heartRect.contains(lx, ly)) { toggleLike(); return true }
+        // Any touch on the photo brings the heart to full view for a moment (the tap still brightens).
+        if (heartVisible() && rightRect.contains(lx, ly)) { heartUntil = now + HEART_SHOW_MS; invalidate() }
         val t = toast ?: return false
         if (SystemClock.uptimeMillis() > t.until) { toast = null; return false }
         if (!undoRect.contains(x - shiftX, y - shiftY)) return toastRect.contains(x - shiftX, y - shiftY)
@@ -285,10 +325,32 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
             msg.color = palette.secondary; msg.textSize = dp(18f)
             c.drawText("Next photo…", r.left + dp(16f), r.centerY(), msg)
         }
+        if (heartVisible() && dragDy == 0f) drawHeart(c, r, upNow)
         drawToast(c, r, upNow)
 
         val animating = active && (upNow - shownAt < DAY_MS || falling != null)
         if (animating) postInvalidateDelayed(if (falling != null || upNow - shownAt < fadeMs) 16 else 66) // 15 fps pan (power)
+    }
+
+    /** Top-right of the photo: outline (not liked) or filled pink; faint until touched. */
+    private fun drawHeart(c: Canvas, r: RectF, upNow: Long) {
+        val a = heartAlpha(upNow, heartUntil)
+        val cx = r.right - dp(34f); val cy = r.top + dp(34f)
+        heartRect.set(cx - dp(30f), cy - dp(30f), cx + dp(30f), cy + dp(30f)) // generous touch target
+        heartPaint.style = Paint.Style.FILL; heartPaint.color = 0x66000000; heartPaint.alpha = (0x66 * a).toInt()
+        c.drawCircle(cx, cy, dp(22f), heartPaint)
+        val s = dp(10f)
+        val y = cy + dp(1f)
+        heartPath.reset()
+        heartPath.moveTo(cx, y + s * 0.9f)
+        heartPath.cubicTo(cx - s * 1.6f, y - s * 0.1f, cx - s * 0.9f, y - s * 1.35f, cx, y - s * 0.45f)
+        heartPath.cubicTo(cx + s * 0.9f, y - s * 1.35f, cx + s * 1.6f, y - s * 0.1f, cx, y + s * 0.9f)
+        heartPath.close()
+        if (curLiked) { heartPaint.style = Paint.Style.FILL; heartPaint.color = LIKE_PINK }
+        else { heartPaint.style = Paint.Style.STROKE; heartPaint.strokeWidth = dp(2.2f); heartPaint.color = 0xFFFFFFFF.toInt() }
+        heartPaint.alpha = (255 * a).toInt()
+        c.drawPath(heartPath, heartPaint)
+        if (upNow < heartUntil) postInvalidateDelayed(if (upNow > heartUntil - HEART_FADE_MS) 33 else heartUntil - HEART_FADE_MS - upNow)
     }
 
     private fun drawToast(c: Canvas, r: RectF, upNow: Long) {
@@ -296,17 +358,21 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         if (upNow > t.until) { toast = null; return }
         val night = palette.night
         val text = when {
+            t.like == true -> if (com.nightstand.Prefs.likeSyncGallery(context)) "Liked · shows more often · ★ in Gallery" else "Liked · shows more often"
+            t.like == false -> "Like removed"
             t.skip -> "Won't show this one again"
             t.smart -> "Hidden · similar photos won't show"
             else -> "Hidden · won't show again"
         }
         val h = dp(48f)
         toastText.textSize = dp(15f)
-        val undoW = toastText.measureText("Undo") + dp(24f)
+        val canUndo = t.like == null // a like is undone with the heart itself
+        val undoW = if (canUndo) toastText.measureText("Undo") + dp(24f) else 0f
         val iconW = if (night) 0f else dp(30f)
         val w = minOf(r.width() - dp(24f), dp(20f) + iconW + toastText.measureText(text) + dp(14f) + undoW + dp(8f))
         toastRect.set(r.centerX() - w / 2, r.top + dp(14f), r.centerX() + w / 2, r.top + dp(14f) + h)
-        undoRect.set(toastRect.right - undoW - dp(8f), toastRect.top + dp(7f), toastRect.right - dp(8f), toastRect.bottom - dp(7f))
+        if (canUndo) undoRect.set(toastRect.right - undoW - dp(8f), toastRect.top + dp(7f), toastRect.right - dp(8f), toastRect.bottom - dp(7f))
+        else undoRect.set(toastRect.right - dp(8f), toastRect.top, toastRect.right - dp(8f), toastRect.top)
         if (night) {
             toastBg.style = Paint.Style.FILL; toastBg.color = 0xFF000000.toInt()
             c.drawRoundRect(toastRect, h / 2, h / 2, toastBg)
@@ -316,12 +382,25 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         } else {
             toastBg.style = Paint.Style.FILL; toastBg.color = 0xEB1C1C1F.toInt()
             c.drawRoundRect(toastRect, h / 2, h / 2, toastBg)
-            // "eye-off" icon
-            icon.color = palette.accent; icon.strokeWidth = dp(2f)
             val cx = toastRect.left + dp(26f); val cy = toastRect.centerY()
-            c.drawOval(cx - dp(9f), cy - dp(5.5f), cx + dp(9f), cy + dp(5.5f), icon)
-            c.drawCircle(cx, cy, dp(2.5f), icon)
-            c.drawLine(cx - dp(9f), cy - dp(8f), cx + dp(9f), cy + dp(8f), icon)
+            if (t.like != null) { // small heart
+                val s = dp(7.5f); val y = cy + dp(1f)
+                heartPath.reset()
+                heartPath.moveTo(cx, y + s * 0.9f)
+                heartPath.cubicTo(cx - s * 1.6f, y - s * 0.1f, cx - s * 0.9f, y - s * 1.35f, cx, y - s * 0.45f)
+                heartPath.cubicTo(cx + s * 0.9f, y - s * 1.35f, cx + s * 1.6f, y - s * 0.1f, cx, y + s * 0.9f)
+                heartPath.close()
+                heartPaint.alpha = 255
+                if (t.like == true) { heartPaint.style = Paint.Style.FILL; heartPaint.color = LIKE_PINK }
+                else { heartPaint.style = Paint.Style.STROKE; heartPaint.strokeWidth = dp(1.8f); heartPaint.color = 0xFFF2F2F5.toInt() }
+                c.drawPath(heartPath, heartPaint)
+            } else {
+                // "eye-off" icon
+                icon.color = palette.accent; icon.strokeWidth = dp(2f)
+                c.drawOval(cx - dp(9f), cy - dp(5.5f), cx + dp(9f), cy + dp(5.5f), icon)
+                c.drawCircle(cx, cy, dp(2.5f), icon)
+                c.drawLine(cx - dp(9f), cy - dp(8f), cx + dp(9f), cy + dp(8f), icon)
+            }
         }
         toastText.color = if (night) palette.primary else 0xFFF2F2F5.toInt()
         val baseline = toastRect.centerY() - (toastText.ascent() + toastText.descent()) / 2
@@ -330,10 +409,12 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         val shown = if (toastText.measureText(text) <= maxText) text
             else android.text.TextUtils.ellipsize(text, toastText, maxText, android.text.TextUtils.TruncateAt.END).toString()
         c.drawText(shown, textLeft, baseline, toastText)
-        toastBg.color = if (night) palette.redAlpha(50) else 0xFF3A2A10.toInt()
-        c.drawRoundRect(undoRect, undoRect.height() / 2, undoRect.height() / 2, toastBg)
-        toastText.color = palette.accent; toastText.typeface = Fonts.bold
-        c.drawText("Undo", undoRect.left + dp(12f), baseline, toastText)
+        if (canUndo) {
+            toastBg.color = if (night) palette.redAlpha(50) else 0xFF3A2A10.toInt()
+            c.drawRoundRect(undoRect, undoRect.height() / 2, undoRect.height() / 2, toastBg)
+            toastText.color = palette.accent; toastText.typeface = Fonts.bold
+            c.drawText("Undo", undoRect.left + dp(12f), baseline, toastText)
+        }
         toastText.typeface = Fonts.semibold
     }
 

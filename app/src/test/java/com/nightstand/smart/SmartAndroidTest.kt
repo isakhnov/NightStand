@@ -60,7 +60,9 @@ class TestWorker : Worker {
 /** A fake photo library: id → (time, embedding). Thumbnails carry the id in pixel (0,0). */
 class FakeLibrary(val photos: MutableMap<Long, Pair<Long, FloatArray>>) : PhotoSource {
     var granted = true
-    override fun candidates() = photos.map { (id, v) -> Candidate(id, Uri.parse("content://test/$id"), v.first, "b") }
+    /** Starred in the "gallery". */
+    var favorites = setOf<Long>()
+    override fun candidates() = photos.map { (id, v) -> Candidate(id, Uri.parse("content://test/$id"), v.first, "b", id in favorites) }
     override fun thumbnail(c: Candidate): Bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { setPixel(0, 0, 0xFF000000.toInt() or c.id.toInt()) }
     override fun decode(c: Candidate, maxSide: Int): Bitmap = Bitmap.createBitmap(64, 48, Bitmap.Config.ARGB_8888)
     override fun isGranted() = granted
@@ -88,11 +90,13 @@ class SmartAndroidTest {
     private fun keepVec(seed: Int) = Vec.normalize(FloatArray(V.DIM) { 0.5f * keepDir[it] + V.rand(seed)[it] })
     private fun junkVec(seed: Int) = Vec.normalize(FloatArray(V.DIM) { 0.5f * junkDir[it] + V.rand(seed)[it] })
 
-    private fun engine(photos: Map<Long, Pair<Long, FloatArray>>): SmartPhotos {
+    private fun engine(photos: Map<Long, Pair<Long, FloatArray>>, simClock: Boolean = false): SmartPhotos {
         worker = TestWorker(); lib = FakeLibrary(photos.toMutableMap())
+        if (simClock) worker.now = 1_700_000_000_000L
         return SmartPhotos(c, PhotoIndexDb(c, null), lib, worker,
             embedderFactory = { FakeEmbedder(lib).also { embedders += it } },
             promptsLoader = { prompts }, ui = { it.run() }, modelAvailable = { modelPresent },
+            clock = if (simClock) ({ worker.now }) else System::currentTimeMillis,
             random = Random(7))
     }
 
@@ -330,6 +334,79 @@ class SmartAndroidTest {
         // the clock half by day: brightness handler (day mode just explains itself)
         drag(container, 400f, 700f, 300f)
         assertTrue(brightCalls > 0)
+    }
+
+    // --- like (heart) -----------------------------------------------------------------
+    @Test fun like_teaches_pins_showsMoreOften_queuesGallery_survivesReset() {
+        Prefs.setLikeSyncGallery(c, true)
+        c.getSharedPreferences("favorites_sync", 0).edit().clear().commit()
+        val photos = (1L..12L).associateWith { (it * 10_000_000L) to keepVec(it.toInt()) }
+        val s = engine(photos, simClock = true)
+        repeat(14) { s.pick() }
+        var ok: Boolean? = null
+        s.like(5, true) { ok = it }
+        assertEquals(true, ok)
+        assertTrue("pinned", s.db.get(5)!!.pinned)
+        assertTrue("positive label", s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 5L })
+        assertEquals(mapOf(Uri.parse("content://test/5") to true), com.nightstand.photos.smart.FavoritesSync.pending(c))
+        // shows more often: over many picks, 5 beats the average photo
+        val counts = HashMap<Long, Int>()
+        repeat(300) { worker.now += 6 * 3_600_000L; s.pick()?.let { counts[it] = (counts[it] ?: 0) + 1 } } // a photo every 6 h
+        val others = counts.filterKeys { it != 5L }.values.average()
+        assertTrue("liked ${counts[5]} vs avg $others", (counts[5] ?: 0) > others * 1.5)
+        // reset learning keeps likes
+        s.resetLearning()
+        assertTrue(s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 5L })
+        // unlike: label gone, gallery wish flips
+        s.like(5, false)
+        assertFalse(s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 5L })
+        assertEquals(mapOf(Uri.parse("content://test/5") to false), com.nightstand.photos.smart.FavoritesSync.pending(c))
+    }
+
+    @Test fun galleryFavorite_countsAsLiked_andSyncSplitsRequests() {
+        val photos = (1L..3L).associateWith { (it * 10_000_000L) to keepVec(it.toInt()) }
+        val s = engine(photos); lib.favorites = setOf(2L)
+        repeat(3) { s.pick() }
+        assertTrue(s.isLiked(Candidate(2, Uri.parse("content://test/2"), 0, "b", favorite = true)))
+        assertFalse(s.isLiked(Candidate(1, Uri.parse("content://test/1"), 0, "b")))
+        val a = Uri.parse("content://x/1"); val b = Uri.parse("content://x/2")
+        assertEquals(listOf(a) to listOf(b), com.nightstand.photos.smart.FavoritesSync.split(mapOf(a to true, b to false)))
+    }
+
+    @Test fun heart_fadesBackAndTapLikes() {
+        assertEquals(1f, PhotosPage.heartAlpha(1_000, 3_000), 0f)
+        assertEquals(PhotosPage.HEART_FAINT, PhotosPage.heartAlpha(5_000, 3_000), 0f)
+        val mid = PhotosPage.heartAlpha(3_000 - PhotosPage.HEART_FADE_MS / 2, 3_000)
+        assertTrue(mid > PhotosPage.HEART_FAINT && mid < 1f)
+
+        Prefs.setPhotoSmart(c, false)
+        val s = engine((1L..4L).associateWith { (it * 1000L) to keepVec(it.toInt()) } + (42L to (99_000L to keepVec(42))))
+        SmartPhotos.setForTest(s)
+        val container = PageContainer(c)
+        val page = PhotosPage(c, DisplayData())
+        container.setPages(listOf(page), PhotosPage.ID)
+        container.palette = Palette.DAY
+        page.showForPreview(Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888), 6_000, mediaId = 42)
+        layout(container)
+        // the heart sits top-right of the photo pane: tap it
+        val r = page.javaClass.superclass.getDeclaredField("rightRect").apply { isAccessible = true }.get(page) as android.graphics.RectF
+        val d = c.resources.displayMetrics.density
+        touch(container, MotionEvent.ACTION_DOWN, r.right - 34 * d, r.top + 34 * d, 0)
+        touch(container, MotionEvent.ACTION_UP, r.right - 34 * d, r.top + 34 * d, 40)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("liked by tapping the heart", s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 42L })
+        // tap again: unliked
+        touch(container, MotionEvent.ACTION_DOWN, r.right - 34 * d, r.top + 34 * d, 5_000)
+        touch(container, MotionEvent.ACTION_UP, r.right - 34 * d, r.top + 34 * d, 5_040)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 42L })
+        // at night there is no heart: a tap there doesn't like
+        container.palette = Palette.night()
+        layout(container)
+        touch(container, MotionEvent.ACTION_DOWN, r.right - 34 * d, r.top + 34 * d, 9_000)
+        touch(container, MotionEvent.ACTION_UP, r.right - 34 * d, r.top + 34 * d, 9_040)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 42L })
     }
 
     @Test fun swipeOutcome_directionsAndThresholds() {

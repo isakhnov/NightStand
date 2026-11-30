@@ -47,9 +47,11 @@ object Scoring {
      * push towards recent / "on this day" photos, away from ones shown lately or
      * looking like the last few shown.
      */
+    const val LIKE_BOOST = 1.0f
+
     fun rank(
         logit: Float, e: FloatArray, takenMs: Long, lastShownMs: Long, recentShown: List<FloatArray>,
-        nowMs: Long, jitter: Float = 0f,
+        nowMs: Long, jitter: Float = 0f, liked: Boolean = false,
     ): Float {
         var s = logit.coerceIn(-6f, 6f)
         val day = 86_400_000L
@@ -57,7 +59,9 @@ object Scoring {
             if (nowMs - takenMs in 0..30 * day) s += 0.3f
             else if (onThisDay(takenMs, nowMs)) s += 0.5f
         }
-        if (lastShownMs > 0 && nowMs - lastShownMs < 3 * day) s -= 2f
+        // Liked (heart, or a Gallery favourite): shows more often — a boost and a 1-day instead of 3-day pause.
+        if (liked) s += LIKE_BOOST
+        if (lastShownMs > 0 && nowMs - lastShownMs < (if (liked) 1 else 3) * day) s -= 2f
         val sim = recentShown.maxOfOrNull { Vec.dot(e, it) } ?: 0f
         if (sim > 0.85f) s -= 1.5f
         return s + jitter
