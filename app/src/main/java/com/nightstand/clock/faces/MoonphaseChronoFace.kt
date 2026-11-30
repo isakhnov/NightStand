@@ -1,7 +1,6 @@
 package com.nightstand.clock.faces
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
@@ -15,48 +14,63 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * DRAFT — a black-dial moonphase chronograph, drawn procedurally after the
- * owner's Speedmaster Moonphase (calibre 9904). No brand names or logos.
+ * A black-dial moonphase chronograph, drawn procedurally after the owner's
+ * Speedmaster Moonphase (calibre 9904), measured from reference photos. No
+ * brand names or logos (public repository).
  *
- * Layout (from Omega's description; sizes are estimates until checked against
- * photos): black ceramic bezel with a silver tachymeter scale; black sun-brushed
- * dial; 3 o'clock = chronograph 60-min/12-h counter (at rest); 6 = moonphase
- * window (live lunar age); 9 = running small seconds + date hand with a red
- * crescent tip over 1–31; centre = hours, minutes and the chronograph seconds
- * hand parked at 12. Night: only the lume (hands and indexes) glows, in the
- * night colour.
+ * All sizes are fractions of r = the bezel's outer radius:
+ *  - black ceramic bezel 0.82–1.0 with a grey tachymeter scale (60 at 12, 240 at 3);
+ *  - polished steel flange 0.80–0.82; black sun-brushed dial inside;
+ *  - minute track with 1/5 s divisions; long lumed batons (short at 3 and 9,
+ *    a baton and two dots at 12);
+ *  - 9 o'clock: date ring 1–31 (odd numerals, dots for even days, red mark at
+ *    31|1) around running small seconds; date hand with a red crescent tip;
+ *  - 3 o'clock: chronograph 12-hour / 60-minute counter, at rest;
+ *  - 6 o'clock: moonphase window (dome with two "cloud" humps, stars, 0 · 15 · 29½),
+ *    showing today's real lunar age;
+ *  - centre: leaf hands with lume, chronograph seconds parked at 12 (red tip).
+ * Night: the watch in the dark — only the lume (hands, indexes, dots) glows,
+ * in the night colour.
  */
 object MoonphaseChronoFace : ClockFace {
     override val id = "moonphase_chrono"
     override val title = "Moonphase chrono"
     override val subtitle = "Black dial, tachymeter bezel, live moon at 6, date and small seconds at 9"
-    /** Alarm/timer marks sit on the dial's outer minute track, inside the bezel. */
+    /** Alarm/timer marks sit on the dial's outer minute track, inside the flange. */
     override val markRing get() = DIAL
 
-    // Proportions of r (estimates).
-    private const val DIAL = 0.84f          // dial edge (bezel outside)
-    private const val SUB_R = 0.165f        // subdial radius
-    private const val SUB_D = 0.47f         // subdial centre distance
-    private const val MOON_Y = 0.43f        // moon window centre below centre
+    private const val BEZEL_IN = 0.82f
+    private const val DIAL = 0.80f
+    private const val SUB_D = 0.38f       // subdial centre distance
+    private const val SUB_R = 0.205f      // subdial radius
+    private const val MOON_Y = 0.30f      // moon window centre below centre
+    private const val MOON_W = 0.36f
+    private const val MOON_H = 0.17f
 
-    private val SILVER = 0xFFD5D8DC.toInt()
-    private val STEEL = 0xFF9EA3A9.toInt()
-    private val LUME = 0xFFE9EDDC.toInt()
-    private val PRINT = 0xFFE6E7EA.toInt()
-    private val CRESCENT_RED = 0xFFD8262E.toInt()
+    private val SILVER = 0xFFDADDE1.toInt()
+    private val STEEL = 0xFF8F959C.toInt()
+    private val GREY = 0xFFA3A7AD.toInt()
+    private val LUME = 0xFFEDEFE6.toInt()
+    private val PRINT = 0xFFE8E9EC.toInt()
+    private val RED = 0xFFC8202A.toInt()
+    private val DIAL_BLACK = 0xFF101113.toInt()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.BUTT }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.semibold; textAlign = Paint.Align.CENTER }
     private val path = Path()
+    private val path2 = Path()
     private val rect = RectF()
 
-    // Shaders depend on size/position: rebuilt only when those change.
-    private var shaderKey = 0f
+    private var shaderKey = Float.NaN
     private var dialShader: Shader? = null
     private var sheenShader: Shader? = null
+    private var flangeShader: Shader? = null
+    private var moonShader: Shader? = null
+    private var moonShaderR = 0f
 
-    private val TACHY = intArrayOf(500, 400, 300, 250, 200, 175, 150, 125, 110, 100, 90, 80, 70, 60)
+    /** Tachymeter values printed on the bezel (each at 21600 / v degrees). */
+    private val TACHY = intArrayOf(500, 400, 350, 300, 260, 240, 220, 200, 190, 180, 170, 160, 150, 140, 130, 120, 110, 100, 90, 85, 80, 75, 70, 65)
 
     // --- day -----------------------------------------------------------------------
 
@@ -64,34 +78,28 @@ object MoonphaseChronoFace : ClockFace {
         val cx = f.cx; val cy = f.cy; val r = f.r
         shaders(cx, cy, r)
         bezel(c, cx, cy, r)
-        // dial: near-black with a faint radial sun-brush sheen
+        fill.shader = flangeShader; c.drawCircle(cx, cy, r * BEZEL_IN, fill)
         fill.shader = dialShader; c.drawCircle(cx, cy, r * DIAL, fill)
         fill.shader = sheenShader; c.drawCircle(cx, cy, r * DIAL, fill); fill.shader = null
-        minuteTrack(c, cx, cy, r, PRINT)
-        indexes(c, cx, cy, r, night = false, color = SILVER)
-        chronoCounter(c, cx + r * SUB_D, cy, r)
+        minuteTrack(c, cx, cy, r)
+        indexes(c, cx, cy, r, night = false, lume = LUME)
         moonWindow(c, cx, cy + r * MOON_Y, r, f.time)
-        secondsAndDate(c, cx - r * SUB_D, cy, r, f)
+        chronoCounter(c, cx + r * SUB_D, cy, r)
+        dateAndSeconds(c, cx - r * SUB_D, cy, r, f)
         overlay?.invoke(c)
-        mainHands(c, cx, cy, r, f.time, night = false, color = SILVER)
-        // chronograph seconds: at rest at 12, thin, long counterweight
-        line.color = SILVER; line.strokeWidth = r * 0.008f
-        c.drawLine(cx, cy + r * 0.2f, cx, cy - r * 0.80f, line)
-        fill.color = SILVER; c.drawCircle(cx, cy, r * 0.028f, fill)
-        fill.color = 0xFF2A2B2E.toInt(); c.drawCircle(cx, cy, r * 0.011f, fill)
+        mainHands(c, cx, cy, r, f.time, night = false, lume = LUME)
+        chronoSeconds(c, cx, cy, r)
     }
 
     // --- night: only the lume glows ------------------------------------------------
 
     override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
         val cx = f.cx; val cy = f.cy; val r = f.r
-        val lume = f.palette.red
-        // the faintest hint of the dial edge, so the face has a shape
-        line.color = f.palette.redAlpha(28); line.strokeWidth = r * 0.006f
-        c.drawCircle(cx, cy, r * DIAL, line)
-        indexes(c, cx, cy, r, night = true, color = lume)
+        line.color = f.palette.redAlpha(26); line.strokeWidth = r * 0.005f
+        c.drawCircle(cx, cy, r * DIAL, line) // the faintest hint of the dial's edge
+        indexes(c, cx, cy, r, night = true, lume = f.palette.red)
         overlay?.invoke(c)
-        mainHands(c, cx, cy, r, f.time, night = true, color = lume)
+        mainHands(c, cx, cy, r, f.time, night = true, lume = f.palette.red)
     }
 
     // --- parts ---------------------------------------------------------------------
@@ -100,131 +108,149 @@ object MoonphaseChronoFace : ClockFace {
         val key = cx * 31 + cy * 17 + r
         if (key == shaderKey) return
         shaderKey = key
-        dialShader = RadialGradient(cx, cy, r * DIAL, intArrayOf(0xFF17181B.toInt(), 0xFF0C0D0F.toInt()), null, Shader.TileMode.CLAMP)
-        // sun-brush: alternating faint light/dark sectors from the centre
-        val n = 24
-        sheenShader = SweepGradient(cx, cy, IntArray(n + 1) { if (it % 2 == 0) 0x10FFFFFF else 0x00FFFFFF }, null)
+        dialShader = RadialGradient(cx, cy, r * DIAL, intArrayOf(0xFF1A1B1E.toInt(), DIAL_BLACK, 0xFF0A0A0C.toInt()),
+            floatArrayOf(0f, 0.7f, 1f), Shader.TileMode.CLAMP)
+        val n = 36 // sun-brush: faint alternating sectors
+        sheenShader = SweepGradient(cx, cy, IntArray(n + 1) { if (it % 2 == 0) 0x0CFFFFFF else 0x00FFFFFF }, null)
+        flangeShader = SweepGradient(cx, cy, intArrayOf(0xFF6C7177.toInt(), 0xFFD9DCE0.toInt(), 0xFF7C8187.toInt(),
+            0xFFE6E8EB.toInt(), 0xFF6C7177.toInt()), null)
     }
 
     private fun bezel(c: Canvas, cx: Float, cy: Float, r: Float) {
-        fill.color = 0xFF0B0B0D.toInt(); c.drawCircle(cx, cy, r, fill)
-        line.color = 0xFF3A3C40.toInt(); line.strokeWidth = r * 0.012f
-        c.drawCircle(cx, cy, r * 0.995f, line)
-        c.drawCircle(cx, cy, r * (DIAL + 0.012f), line)
-        // tachymeter: value v at 3600/v seconds → (21600 / v)°
-        text.color = STEEL; text.textSize = r * 0.052f; text.typeface = Fonts.semibold
-        val tr = r * 0.905f
+        fill.color = 0xFF0A0A0B.toInt(); c.drawCircle(cx, cy, r, fill)
+        line.color = 0xFF4A4D52.toInt(); line.strokeWidth = r * 0.008f
+        c.drawCircle(cx, cy, r * 0.996f, line)
+        text.color = GREY; text.typeface = Fonts.semibold
+        val tr = r * 0.895f
+        text.textSize = r * 0.06f
+        // numbers stand upright, as on the real bezel (only the word follows the arc)
+        fun upright(s: String, deg: Float) {
+            val a = Math.toRadians(deg.toDouble())
+            c.drawText(s, cx + (sin(a) * tr).toFloat(), cy - (cos(a) * tr).toFloat() + text.textSize * 0.36f, text)
+        }
+        upright("60", 0f)
         for (v in TACHY) {
             val deg = 21600f / v
-            c.save(); c.rotate(deg, cx, cy)
-            c.drawText(v.toString(), cx, cy - tr + text.textSize * 0.36f, text)
-            c.restore()
-            tick(c, cx, cy, deg, r * 0.965f, r * 0.99f, STEEL, r * 0.008f)
+            upright(v.toString(), deg)
+            dot(c, cx, cy, deg, r * 0.968f, r * 0.009f, GREY)
         }
-        // finer ticks between 60 s and 20 s on the scale (every second of the 60–180 range)
-        for (s in 7..59) tick(c, cx, cy, s * 6f, r * 0.975f, r * 0.99f, STEEL, r * 0.004f)
+        dot(c, cx, cy, 0f, r * 0.968f, r * 0.009f, GREY)
+        text.textSize = r * 0.05f
+        for ((i, ch) in "TACHYMÈTRE".withIndex()) {
+            c.save(); c.rotate(9f + i * 2.75f, cx, cy)
+            c.drawText(ch.toString(), cx, cy - tr + text.textSize * 0.36f, text)
+            c.restore()
+        }
+        // ticks every second from 60 down to 100 (0–36 s), as on the bezel
+        for (s in 37..59) tick(c, cx, cy, s * 6f, r * 0.955f, r * 0.985f, GREY, r * 0.005f)
     }
 
-    private fun minuteTrack(c: Canvas, cx: Float, cy: Float, r: Float, color: Int) {
-        // 1/5 s divisions: 300 fine ticks, longer at each second, longest at 5 s
+    private fun minuteTrack(c: Canvas, cx: Float, cy: Float, r: Float) {
         for (i in 0 until 300) {
             val deg = i * 1.2f
             val (len, w) = when {
-                i % 25 == 0 -> 0.055f to 0.009f
-                i % 5 == 0 -> 0.03f to 0.006f
-                else -> 0.016f to 0.0035f
+                i % 25 == 0 -> 0.075f to 0.008f
+                i % 5 == 0 -> 0.06f to 0.0055f
+                else -> 0.03f to 0.003f
             }
-            tick(c, cx, cy, deg, r * (DIAL - 0.012f - len), r * (DIAL - 0.012f), color, r * w)
+            tick(c, cx, cy, deg, r * (DIAL - 0.008f - len), r * (DIAL - 0.008f), PRINT, r * w)
         }
     }
 
-    private fun indexes(c: Canvas, cx: Float, cy: Float, r: Float, night: Boolean, color: Int) {
+    private fun indexes(c: Canvas, cx: Float, cy: Float, r: Float, night: Boolean, lume: Int) {
         for (h in 0 until 12) {
             val deg = h * 30f
-            val inner = r * 0.62f; val outer = r * 0.755f
-            val w = r * (if (h == 0) 0.05f else 0.036f)
-            if (night) {
-                tick(c, cx, cy, deg, inner + w * 0.3f, outer - w * 0.3f, color, w * 0.55f)
-            } else {
-                // applied faceted baton: polished body, lume inlay
-                line.strokeCap = Paint.Cap.ROUND
-                tick(c, cx, cy, deg, inner, outer, color, w)
-                tick(c, cx, cy, deg, inner + w * 0.3f, outer - w * 0.3f, LUME, w * 0.55f)
-                line.strokeCap = Paint.Cap.BUTT
+            val (inner, outer) = when (h) {
+                3, 9 -> 0.615f to 0.69f          // short, beyond the subdials
+                else -> 0.56f to 0.69f
             }
+            batonIndex(c, cx, cy, deg, r * inner, r * outer, r * 0.034f, night, lume)
         }
+        // two lume dots under the 12 baton
+        for (s in floatArrayOf(-1f, 1f)) {
+            val x = cx + s * r * 0.04f; val y = cy - r * 0.525f
+            if (!night) { fill.color = SILVER; c.drawCircle(x, y, r * 0.0135f, fill) }
+            fill.color = lume; c.drawCircle(x, y, r * 0.0085f, fill)
+        }
+    }
+
+    private fun batonIndex(c: Canvas, cx: Float, cy: Float, deg: Float, from: Float, to: Float, w: Float, night: Boolean, lume: Int) {
+        c.save(); c.rotate(deg, cx, cy)
+        if (!night) {
+            rect.set(cx - w / 2, cy - to, cx + w / 2, cy - from)
+            fill.color = STEEL; c.drawRoundRect(rect, w * 0.2f, w * 0.2f, fill)
+            rect.set(cx - w / 2, cy - to, cx, cy - from)
+            fill.color = SILVER; c.drawRect(rect, fill) // faceted: lit half
+        }
+        rect.set(cx - w * 0.28f, cy - to + w * 0.28f, cx + w * 0.28f, cy - from - w * 0.28f)
+        fill.color = lume; c.drawRect(rect, fill)
+        c.restore()
     }
 
     private fun subdialBase(c: Canvas, x: Float, y: Float, r: Float) {
         val sr = r * SUB_R
         fill.color = 0xFF141518.toInt(); c.drawCircle(x, y, sr, fill)
-        // azurage: fine concentric rings
-        line.color = 0x14FFFFFF; line.strokeWidth = r * 0.002f
-        var k = sr * 0.15f
-        while (k < sr) { c.drawCircle(x, y, k, line); k += r * 0.008f }
-        line.color = 0xFF2B2D31.toInt(); line.strokeWidth = r * 0.005f
+        line.color = 0x10FFFFFF; line.strokeWidth = r * 0.0018f // azurage
+        var k = sr * 0.1f
+        while (k < sr * 0.97f) { c.drawCircle(x, y, k, line); k += r * 0.0065f }
+        line.color = SILVER; line.strokeWidth = r * 0.007f        // polished rim
         c.drawCircle(x, y, sr, line)
     }
 
+    /** 3 o'clock: chronograph 12-hour / 60-minute counter, both hands at rest. */
     private fun chronoCounter(c: Canvas, x: Float, y: Float, r: Float) {
         subdialBase(c, x, y, r)
         val sr = r * SUB_R
         for (i in 0 until 60) {
             val big = i % 5 == 0
-            tick(c, x, y, i * 6f, sr * (if (big) 0.80f else 0.87f), sr * 0.95f, PRINT, r * (if (big) 0.005f else 0.0025f))
+            tick(c, x, y, i * 6f, sr * (if (big) 0.84f else 0.89f), sr * 0.96f, PRINT, r * (if (big) 0.0045f else 0.0025f))
         }
-        text.color = PRINT; text.textSize = r * 0.045f
-        for ((v, deg) in listOf(15 to 90f, 30 to 180f, 45 to 270f, 60 to 0f)) {
+        for (i in 0 until 12) if (i % 3 != 0) tick(c, x, y, i * 30f, sr * 0.36f, sr * 0.6f, PRINT, r * 0.004f)
+        tick(c, x, y, 0f, sr * 0.12f, sr * 0.4f, PRINT, r * 0.0025f)
+        text.color = PRINT; text.textSize = r * 0.062f; text.typeface = Fonts.semibold
+        for ((v, deg) in listOf(12 to 0f, 3 to 90f, 6 to 180f, 9 to 270f)) {
             val a = Math.toRadians(deg.toDouble())
-            c.drawText(v.toString(), x + (sin(a) * sr * 0.62f).toFloat(), y - (cos(a) * sr * 0.62f).toFloat() + text.textSize * 0.36f, text)
+            c.drawText(v.toString(), x + (sin(a) * sr * 0.68f).toFloat(), y - (cos(a) * sr * 0.68f).toFloat() + text.textSize * 0.36f, text)
         }
-        // inner 12-hour track: small dots
-        fill.color = STEEL
-        for (i in 0 until 12) {
-            val a = Math.toRadians(i * 30.0)
-            c.drawCircle(x + (sin(a) * sr * 0.33f).toFloat(), y - (cos(a) * sr * 0.33f).toFloat(), r * 0.0035f, fill)
-        }
-        // both hands at rest (chronograph not running)
-        line.color = SILVER; line.strokeWidth = r * 0.009f; line.strokeCap = Paint.Cap.ROUND
-        c.drawLine(x, y + sr * 0.15f, x, y - sr * 0.45f, line)   // hours (short)
-        line.strokeWidth = r * 0.006f
-        c.drawLine(x, y + sr * 0.2f, x, y - sr * 0.9f, line)     // minutes
-        line.strokeCap = Paint.Cap.BUTT
-        fill.color = SILVER; c.drawCircle(x, y, r * 0.016f, fill)
+        lance(c, x, y, 0f, sr * 0.5f, r * 0.016f, r)    // hours
+        lance(c, x, y, 0f, sr * 0.88f, r * 0.012f, r)   // minutes
+        fill.color = SILVER; c.drawCircle(x, y, r * 0.014f, fill)
     }
 
-    private fun secondsAndDate(c: Canvas, x: Float, y: Float, r: Float, f: FaceFrame) {
+    /** 9 o'clock: date ring around running small seconds; date hand with a red crescent. */
+    private fun dateAndSeconds(c: Canvas, x: Float, y: Float, r: Float, f: FaceFrame) {
         subdialBase(c, x, y, r)
         val sr = r * SUB_R
-        // 1–31 date scale (odd numbers printed, ticks for all)
-        text.color = PRINT; text.textSize = r * 0.026f
+        text.color = PRINT; text.textSize = r * 0.042f; text.typeface = Fonts.semibold
         for (d in 1..31) {
             val deg = (d - 1) / 31f * 360f
-            tick(c, x, y, deg, sr * 0.88f, sr * 0.96f, PRINT, r * 0.0025f)
-            if (d % 2 == 1 && d != 31) {
-                val a = Math.toRadians(deg.toDouble())
-                c.drawText(d.toString(), x + (sin(a) * sr * 0.72f).toFloat(), y - (cos(a) * sr * 0.72f).toFloat() + text.textSize * 0.36f, text)
-            }
+            val a = Math.toRadians(deg.toDouble())
+            val px = x + (sin(a) * sr * 0.78f).toFloat(); val py = y - (cos(a) * sr * 0.78f).toFloat()
+            if (d % 2 == 1) {
+                c.save(); c.rotate(deg, px, py)
+                c.drawText(d.toString(), px, py + text.textSize * 0.36f, text)
+                c.restore()
+            } else { fill.color = PRINT; c.drawCircle(px, py, r * 0.0045f, fill) }
         }
-        // inner seconds marks
-        for (i in 0 until 12) tick(c, x, y, i * 30f, sr * 0.40f, sr * 0.48f, STEEL, r * 0.003f)
-        // date hand: polished, red crescent-moon tip
-        val day = f.time.get(Calendar.DAY_OF_MONTH)
-        val dDeg = (day - 1) / 31f * 360f
-        line.color = SILVER; line.strokeWidth = r * 0.006f
+        // red mark between 31 and 1
+        tick(c, x, y, 360f - 360f / 62f, sr * 0.66f, sr * 0.92f, RED, r * 0.004f)
+        // small-seconds rays
+        for (i in 0 until 12) tick(c, x, y, i * 30f, sr * (if (i % 3 == 0) 0.1f else 0.28f), sr * 0.58f, PRINT, r * 0.0035f)
+        // date hand: polished, red crescent-moon tip on the day
+        val dDeg = (f.time.get(Calendar.DAY_OF_MONTH) - 1) / 31f * 360f
+        lance(c, x, y, dDeg, sr * 0.55f, r * 0.009f, r)
         val a = Math.toRadians(dDeg.toDouble()); val sx = sin(a).toFloat(); val sy = -cos(a).toFloat()
-        c.drawLine(x - sx * sr * 0.15f, y - sy * sr * 0.15f, x + sx * sr * 0.62f, y + sy * sr * 0.62f, line)
-        val tx = x + sx * sr * 0.72f; val ty = y + sy * sr * 0.72f
-        fill.color = CRESCENT_RED; c.drawCircle(tx, ty, r * 0.018f, fill)
-        fill.color = 0xFF141518.toInt(); c.drawCircle(tx + sx * r * 0.008f - sy * r * 0.006f, ty + sy * r * 0.008f + sx * r * 0.006f, r * 0.015f, fill)
-        // running small seconds (sweeps 8 beats/s)
+        val tx = x + sx * sr * 0.66f; val ty = y + sy * sr * 0.66f
+        line.color = RED; line.strokeWidth = r * 0.008f; line.strokeCap = Paint.Cap.ROUND
+        rect.set(tx - r * 0.022f, ty - r * 0.022f, tx + r * 0.022f, ty + r * 0.022f)
+        c.drawArc(rect, dDeg + 20f, 230f, false, line)
+        line.strokeCap = Paint.Cap.BUTT
+        // running small seconds: 8-beat sweep
         if (f.showSeconds) {
-            val sDeg = AnalogClock.secondDegrees(f.time.get(Calendar.SECOND), f.time.get(Calendar.MILLISECOND), f.sweep)
-            val b = Math.toRadians(sDeg.toDouble()); val bx = sin(b).toFloat(); val by = -cos(b).toFloat()
-            line.color = 0xFFF2F3F5.toInt(); line.strokeWidth = r * 0.006f
-            c.drawLine(x - bx * sr * 0.2f, y - by * sr * 0.2f, x + bx * sr * 0.9f, y + by * sr * 0.9f, line)
+            val s = AnalogClock.secondDegrees(f.time.get(Calendar.SECOND), f.time.get(Calendar.MILLISECOND), f.sweep)
+            lance(c, x, y, s, sr * 0.6f, r * 0.011f, r)
         }
-        fill.color = SILVER; c.drawCircle(x, y, r * 0.016f, fill)
+        fill.color = SILVER; c.drawCircle(x, y, r * 0.014f, fill)
     }
 
     /** Lunar age in days (0 = new moon), from a reference new moon and the synodic month. */
@@ -235,81 +261,113 @@ object MoonphaseChronoFace : ClockFace {
     private const val NEW_MOON_2000 = 947_182_440_000L // 2000-01-06 18:14 UTC
     private const val SYNODIC = 29.530588853
 
+    /** Moonphase aperture: a dome above, two cloud-humps below; the moon travels along it. */
     private fun moonWindow(c: Canvas, x: Float, y: Float, r: Float, t: Calendar) {
-        val w = r * 0.34f; val h = r * 0.16f
-        val mr = h * 0.42f
-        rect.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
-        c.save()
-        path.reset(); path.addRoundRect(rect, h / 2, h / 2, Path.Direction.CW)
-        c.clipPath(path)
-        fill.color = 0xFF07080C.toInt(); c.drawRect(rect, fill)        // night sky
-        // a few stars
-        fill.color = 0x99FFFFFF.toInt()
-        for ((sx, sy) in STARS) c.drawCircle(x + sx * w / 2, y + sy * h / 2, r * 0.0035f, fill)
-        // the disc carries two moons; full moon centred at lunar age 14.77
-        val p = (lunarAge(t.timeInMillis) / SYNODIC).toFloat()       // 0..1
-        val travel = w + mr * 2                                     // one moon crosses per lunation
-        // new moon (p=0) hidden at the left edge, full (p=0.5) centred, then out to the right
+        val w = r * MOON_W; val h = r * MOON_H
+        val top = y - h / 2; val bottom = y + h / 2
+        // Classic aperture: a dome, and along the bottom two "cloud" humps the size
+        // of the moon, at ± w/3, leaving a moon-wide gap in the middle.
+        val mr = w / 6
+        path.reset()
+        rect.set(x - w / 2, top, x + w / 2, bottom + h)
+        path.arcTo(rect, 180f, 180f, false)                         // dome, left → right
+        rect.set(x + w / 3 - mr, bottom - mr, x + w / 3 + mr, bottom + mr)
+        path.arcTo(rect, 0f, -180f, false)                          // right hump (bulges up)
+        path.lineTo(x - w / 3 + mr, bottom)
+        rect.set(x - w / 3 - mr, bottom - mr, x - w / 3 + mr, bottom + mr)
+        path.arcTo(rect, 0f, -180f, false)                          // left hump
+        path.close()
+        c.save(); c.clipPath(path)
+        fill.color = 0xFF0B1020.toInt(); c.drawRect(x - w, top - h, x + w, bottom + h, fill) // night-blue sky
+        fill.color = 0xCCFFFFFF.toInt()
+        for ((sx, sy, s) in STARS) c.drawCircle(x + sx * w / 2, y + sy * h / 2, r * s, fill)
+        // the disc carries two moons: new (p=0) under the left hump, full (p=0.5) centred
+        val p = (lunarAge(t.timeInMillis) / SYNODIC).toFloat()
+        val travel = 2 * w / 3 * 2                                   // hump to hump and on: one moon per lunation
         val mx = x - travel / 2 + p * travel
-        moon(c, mx, y + h * 0.08f, mr)
-        moon(c, mx - travel, y + h * 0.08f, mr)
+        val my = bottom - mr * 0.55f
+        moon(c, mx, my, mr); moon(c, mx - travel, my, mr); moon(c, mx + travel, my, mr)
         c.restore()
-        // the two "humps" that eclipse the moon at the window's lower corners
-        fill.color = 0xFF111215.toInt()
-        c.drawCircle(x - w / 2, y + h * 0.08f, mr * 1.02f, fill)
-        c.drawCircle(x + w / 2, y + h * 0.08f, mr * 1.02f, fill)
-        line.color = 0xFF2B2D31.toInt(); line.strokeWidth = r * 0.004f
-        c.drawRoundRect(rect, h / 2, h / 2, line)
-        // lunar-age arc printing: 0 … 29½
-        text.color = PRINT; text.textSize = r * 0.026f
-        c.drawText("0", x - w / 2 - r * 0.025f, y - h * 0.25f, text)
-        c.drawText("29½", x + w / 2 + r * 0.04f, y - h * 0.25f, text)
+        line.color = 0xFF3A3D42.toInt(); line.strokeWidth = r * 0.004f
+        c.drawPath(path, line)
+        text.color = PRINT; text.textSize = r * 0.034f
+        c.drawText("0", x - w / 2 - r * 0.01f, bottom + text.textSize * 0.9f, text)
+        c.drawText("29½", x + w / 2 + r * 0.025f, bottom + text.textSize * 0.9f, text)
+        c.drawText("15", x, top - r * 0.018f, text)
     }
 
-    private var moonShader: Shader? = null
-    private var moonShaderR = 0f
-
     private fun moon(c: Canvas, x: Float, y: Float, mr: Float) {
-        if (mr != moonShaderR) { // built once per size, drawn translated
+        if (mr != moonShaderR) {
             moonShaderR = mr
-            moonShader = RadialGradient(-mr * 0.3f, -mr * 0.3f, mr * 1.4f,
-                intArrayOf(0xFFE4E2DC.toInt(), 0xFFB9B7B1.toInt(), 0xFF8D8B86.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            moonShader = RadialGradient(-mr * 0.25f, -mr * 0.3f, mr * 1.35f,
+                intArrayOf(0xFFEDEBE6.toInt(), 0xFFBEBCB6.toInt(), 0xFF8E8C87.toInt()), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
         }
         c.save(); c.translate(x, y)
         fill.shader = moonShader; c.drawCircle(0f, 0f, mr, fill); fill.shader = null
+        for ((dx, dy, s) in MARIA) { fill.color = 0x3A4A4844; c.drawCircle(dx * mr, dy * mr, s * mr, fill) }
+        for ((dx, dy, s) in CRATERS) { fill.color = 0x55FFFFFF; c.drawCircle(dx * mr, dy * mr, s * mr, fill) }
         c.restore()
-        // maria and craters (fixed pattern)
-        for ((dx, dy, s) in MARIA) { fill.color = 0x40575550; c.drawCircle(x + dx * mr, y + dy * mr, s * mr, fill) }
     }
 
-    private val STARS = listOf(-0.7f to -0.5f, -0.35f to 0.4f, 0.1f to -0.6f, 0.45f to 0.3f, 0.75f to -0.35f, -0.05f to 0.55f)
-    private val MARIA = listOf(Triple(-0.25f, -0.2f, 0.32f), Triple(0.2f, -0.35f, 0.22f), Triple(0.05f, 0.15f, 0.28f),
-        Triple(-0.35f, 0.35f, 0.14f), Triple(0.4f, 0.25f, 0.12f), Triple(-0.05f, -0.55f, 0.08f))
+    private val STARS = listOf(Triple(-0.62f, -0.15f, 0.004f), Triple(-0.38f, -0.55f, 0.003f), Triple(-0.15f, -0.2f, 0.0025f),
+        Triple(0.2f, -0.6f, 0.0035f), Triple(0.45f, -0.25f, 0.003f), Triple(0.7f, -0.05f, 0.0025f), Triple(0.05f, -0.75f, 0.0025f),
+        Triple(-0.8f, 0.25f, 0.0025f), Triple(0.82f, 0.3f, 0.003f), Triple(0.3f, 0.1f, 0.002f))
+    private val MARIA = listOf(Triple(-0.3f, -0.25f, 0.3f), Triple(0.15f, -0.35f, 0.24f), Triple(0.05f, 0.1f, 0.3f),
+        Triple(-0.4f, 0.3f, 0.16f), Triple(0.42f, 0.2f, 0.14f), Triple(-0.1f, -0.55f, 0.1f))
+    private val CRATERS = listOf(Triple(0.1f, 0.62f, 0.07f), Triple(-0.55f, 0.05f, 0.05f), Triple(0.5f, -0.4f, 0.04f))
 
-    private fun mainHands(c: Canvas, cx: Float, cy: Float, r: Float, t: Calendar, night: Boolean, color: Int) {
+    private fun mainHands(c: Canvas, cx: Float, cy: Float, r: Float, t: Calendar, night: Boolean, lume: Int) {
         val min = t.get(Calendar.MINUTE) + t.get(Calendar.SECOND) / 60f
         val hr = t.get(Calendar.HOUR) + min / 60f
-        baton(c, cx, cy, hr * 30f, r * 0.48f, r * 0.05f, r, night, color)
-        baton(c, cx, cy, min * 6f, r * 0.74f, r * 0.042f, r, night, color)
-        if (!night) { fill.color = SILVER; c.drawCircle(cx, cy, r * 0.04f, fill) }
+        leaf(c, cx, cy, hr * 30f, r * 0.43f, r * 0.05f, r, night, lume)
+        leaf(c, cx, cy, min * 6f, r * 0.69f, r * 0.042f, r, night, lume)
     }
 
-    /** Faceted baton: two polished halves (light/dark) with a lume inlay; at night only the inlay. */
-    private fun baton(c: Canvas, cx: Float, cy: Float, deg: Float, len: Float, w: Float, r: Float, night: Boolean, color: Int) {
+    /** Leaf hand: faceted (lit/shaded halves), pointed tip, lume inlay; at night only the inlay. */
+    private fun leaf(c: Canvas, cx: Float, cy: Float, deg: Float, len: Float, w: Float, r: Float, night: Boolean, lume: Int) {
         c.save(); c.rotate(deg, cx, cy)
-        val tail = r * 0.08f
+        val tip = cy - len; val shoulder = cy - len + w * 1.3f; val base = cy + r * 0.04f
         if (!night) {
             path.reset()
-            path.moveTo(cx, cy - len - w * 0.6f); path.lineTo(cx - w / 2, cy - len); path.lineTo(cx - w / 2, cy + tail); path.lineTo(cx, cy + tail); path.close()
-            fill.color = color; c.drawPath(path, fill)
+            path.moveTo(cx, tip); path.lineTo(cx - w / 2, shoulder); path.lineTo(cx - w * 0.32f, base); path.lineTo(cx, base); path.close()
+            fill.color = SILVER; c.drawPath(path, fill)
             path.reset()
-            path.moveTo(cx, cy - len - w * 0.6f); path.lineTo(cx + w / 2, cy - len); path.lineTo(cx + w / 2, cy + tail); path.lineTo(cx, cy + tail); path.close()
+            path.moveTo(cx, tip); path.lineTo(cx + w / 2, shoulder); path.lineTo(cx + w * 0.32f, base); path.lineTo(cx, base); path.close()
             fill.color = STEEL; c.drawPath(path, fill)
         }
-        // lume inlay along the outer part
-        rect.set(cx - w * 0.26f, cy - len + w * 0.15f, cx + w * 0.26f, cy - r * 0.12f)
-        fill.color = if (night) color else LUME
-        c.drawRoundRect(rect, w * 0.2f, w * 0.2f, fill)
+        // lume inlay: tapered strip from near the tip to a third of the way in
+        path2.reset()
+        path2.moveTo(cx, tip + w * 0.55f)
+        path2.lineTo(cx - w * 0.24f, shoulder + w * 0.1f)
+        path2.lineTo(cx - w * 0.18f, cy - r * 0.11f)
+        path2.lineTo(cx + w * 0.18f, cy - r * 0.11f)
+        path2.lineTo(cx + w * 0.24f, shoulder + w * 0.1f)
+        path2.close()
+        fill.color = lume; c.drawPath(path2, fill)
+        c.restore()
+        if (!night) { fill.color = SILVER; c.drawCircle(cx, cy, r * 0.035f, fill) }
+    }
+
+    /** Chronograph seconds at rest: thin, red tip, lozenge counterweight, at 12. */
+    private fun chronoSeconds(c: Canvas, cx: Float, cy: Float, r: Float) {
+        line.color = SILVER; line.strokeWidth = r * 0.0065f
+        c.drawLine(cx, cy + r * 0.16f, cx, cy - r * 0.66f, line)
+        line.color = RED; c.drawLine(cx, cy - r * 0.66f, cx, cy - r * 0.76f, line)
+        path.reset() // lozenge counterweight
+        path.moveTo(cx, cy + r * 0.09f); path.lineTo(cx - r * 0.014f, cy + r * 0.12f)
+        path.lineTo(cx, cy + r * 0.155f); path.lineTo(cx + r * 0.014f, cy + r * 0.12f); path.close()
+        fill.color = SILVER; c.drawPath(path, fill)
+        fill.color = SILVER; c.drawCircle(cx, cy, r * 0.026f, fill)
+        fill.color = 0xFF55595F.toInt(); c.drawCircle(cx, cy, r * 0.009f, fill)
+    }
+
+    /** Small pointed lance (subdial and date hands). */
+    private fun lance(c: Canvas, x: Float, y: Float, deg: Float, len: Float, w: Float, r: Float) {
+        c.save(); c.rotate(deg, x, y)
+        path.reset()
+        path.moveTo(x, y - len); path.lineTo(x - w / 2, y - len * 0.75f); path.lineTo(x - w * 0.3f, y + r * 0.02f)
+        path.lineTo(x + w * 0.3f, y + r * 0.02f); path.lineTo(x + w / 2, y - len * 0.75f); path.close()
+        fill.color = SILVER; c.drawPath(path, fill)
         c.restore()
     }
 
@@ -320,5 +378,9 @@ object MoonphaseChronoFace : ClockFace {
         c.drawLine(cx + s * from, cy + co * from, cx + s * to, cy + co * to, line)
     }
 
-    @Suppress("unused") private val keepColor = Color.BLACK
+    private fun dot(c: Canvas, cx: Float, cy: Float, deg: Float, at: Float, rad: Float, color: Int) {
+        val a = Math.toRadians(deg.toDouble())
+        fill.color = color
+        c.drawCircle(cx + (sin(a) * at).toFloat(), cy - (cos(a) * at).toFloat(), rad, fill)
+    }
 }
