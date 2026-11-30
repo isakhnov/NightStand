@@ -110,7 +110,7 @@ fun SettingsApp(initialTab: Tab = Tab.HOME) {
         @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
         androidx.compose.material3.pulltorefresh.PullToRefreshBox(
             isRefreshing = refreshing,
-            onRefresh = { refreshing = true; scope.refresh() },
+            onRefresh = { refreshing = true; com.nightstand.UpdateCheck.forceNext = true; scope.refresh() },
             modifier = Modifier.padding(pad),
         ) {
             // key(tick): re-create the tab so every remembered value is read again.

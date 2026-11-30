@@ -44,7 +44,7 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
         val p = palette
         c.drawColor(p.background)
         val now = Calendar.getInstance()
-        val (sx, sy) = BurnIn.shiftFor(now.get(Calendar.MINUTE), dp(8f))
+        val (sx, sy) = BurnIn.shiftAt(now.timeInMillis, dp(8f))
         c.save(); c.translate(sx, sy)
 
         val w = width.toFloat(); val h = height.toFloat()

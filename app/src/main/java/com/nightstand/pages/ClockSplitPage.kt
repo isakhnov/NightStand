@@ -37,7 +37,7 @@ abstract class ClockSplitPage(context: Context, data: DisplayData) : Page(contex
         val p = palette
         c.drawColor(p.background)
         val now = Calendar.getInstance()
-        val (sx, sy) = BurnIn.shiftFor(now.get(Calendar.MINUTE), dp(8f))
+        val (sx, sy) = BurnIn.shiftAt(now.timeInMillis, dp(8f))
         shiftX = sx; shiftY = sy
         c.save(); c.translate(sx, sy)
         val w = width.toFloat(); val h = height.toFloat()

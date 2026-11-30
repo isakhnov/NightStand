@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.3.3
+- **Pull down on Home checks for a new version now** (was: at most once a day). Below the status: "up to date · checked 10:42".
+- **No more jump at the top of each minute:** burn-in protection used to move the whole picture 8 dp at every :00; it now drifts continuously around the same square (80 min a loop), too slowly to see.
+
 ## v1.3.2
 - **Fix: closed and reopened every minute or so on a full battery.** A wireless pad at 100 % cuts power for a few seconds to top up; Android reports that as unplug + replug, and Nightstand closed on the unplug. Now power must stay off for 12 s before Nightstand closes (lifting the phone still closes it at once).
 - **Photos crash-loop guard:** if the app dies while the image model is running (a native crash in the Play-services runtime can't be caught), the next start skips that photo; after two such deaths in a row Smart selection suspends itself and Photos shows photos in random order instead of closing and reopening. Debug → Smart photos shows "SUSPENDED" with **Retry the model**.

@@ -54,9 +54,16 @@ object UpdateCheck {
     }
 
     /** Off the main thread. Returns the update (also cached) or null. */
+    /** Set by pull-to-refresh: the next [check] asks GitHub instead of using today's answer. */
+    @Volatile var forceNext = false
+
+    /** When GitHub was last asked (0 = never). */
+    fun checkedAt(c: Context) = sp(c).getLong("checkedAt", 0)
+
     fun check(c: Context, installed: String, force: Boolean = false): Update? {
         val s = sp(c)
-        if (!force && System.currentTimeMillis() - s.getLong("checkedAt", 0) < DAY) {
+        val forced = force || forceNext.also { forceNext = false }
+        if (!forced && System.currentTimeMillis() - s.getLong("checkedAt", 0) < DAY) {
             return cached(c)?.takeIf { isNewer(it.version, installed) }
         }
         val conn = (URL(RELEASES).openConnection() as HttpURLConnection).apply {

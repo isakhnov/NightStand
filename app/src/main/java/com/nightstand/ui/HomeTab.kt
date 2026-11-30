@@ -80,10 +80,12 @@ fun HomeTab(s: SettingsScope) {
                 }
             }
             // New version on GitHub (checked at most once a day)
+            var checkedAt by remember { mutableStateOf(com.nightstand.UpdateCheck.checkedAt(c)) }
             val update by androidx.compose.runtime.produceState<com.nightstand.UpdateCheck.Update?>(null, s.tick) {
                 value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { com.nightstand.UpdateCheck.check(c, version ?: "") }.getOrNull()
                 }
+                checkedAt = com.nightstand.UpdateCheck.checkedAt(c)
             }
             update?.let { u ->
                 SettingsCard(color = AccentBg) {
@@ -97,6 +99,12 @@ fun HomeTab(s: SettingsScope) {
                         }) { Text("Download", fontWeight = FontWeight.Bold) }
                     }
                 }
+            } ?: run {
+                // Shows that pull-down really asked GitHub.
+                val at = checkedAt
+                if (at > 0) Text("v$version · up to date · checked " +
+                        android.text.format.DateFormat.getTimeFormat(c).format(java.util.Date(at)) + " · pull down to check again",
+                    fontSize = 12.sp, color = Muted, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
             }
             // Status
             SettingsCard(color = if (missing == 0) OkBg else WarnBg) {

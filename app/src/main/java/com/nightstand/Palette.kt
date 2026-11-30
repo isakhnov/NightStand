@@ -63,13 +63,25 @@ object Fonts {
 }
 
 object BurnIn {
+    /** One side of the drift path takes this long; a full loop = 8 × this. */
+    const val SEGMENT_MS = 10 * 60_000L
+
     /**
-     * OLED burn-in protection: walk a small square, one step per minute, so
-     * no pixel draws the same static edge all night.
+     * OLED burn-in protection: drift slowly and continuously around a square
+     * (corners and edge midpoints, [SEGMENT_MS] per side, 80 min a loop), so no
+     * pixel draws the same static edge all night. Continuous, not stepped: the
+     * old one-step-per-minute walk jumped 8 dp at every :00, which was visible.
+     * At once-a-second redraws a step is a fraction of a pixel; at
+     * once-a-minute redraws (night, no second hand) it's ~0.8 dp.
      */
-    fun shiftFor(minute: Int, amplitude: Float): Pair<Float, Float> {
-        val steps = arrayOf(0 to 0, 1 to 0, 1 to 1, 0 to 1, -1 to 1, -1 to 0, -1 to -1, 0 to -1, 1 to -1)
-        val (a, b) = steps[minute % steps.size]
-        return a * amplitude to b * amplitude
+    fun shiftAt(timeMs: Long, amplitude: Float): Pair<Float, Float> {
+        val pts = PATH
+        val pos = Math.floorMod(timeMs, SEGMENT_MS * pts.size)
+        val i = (pos / SEGMENT_MS).toInt()
+        val f = (pos % SEGMENT_MS).toFloat() / SEGMENT_MS
+        val (ax, ay) = pts[i]; val (bx, by) = pts[(i + 1) % pts.size]
+        return (ax + (bx - ax) * f) * amplitude to (ay + (by - ay) * f) * amplitude
     }
+
+    private val PATH = arrayOf(1f to 0f, 1f to 1f, 0f to 1f, -1f to 1f, -1f to 0f, -1f to -1f, 0f to -1f, 1f to -1f)
 }

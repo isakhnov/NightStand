@@ -274,7 +274,7 @@ class PageContainer(context: Context) : FrameLayout(context) {
     private fun drawMessages(canvas: Canvas) {
         val s = messageStyle
         if (!s.on || messages.isEmpty()) return
-        val (sx, sy) = com.nightstand.BurnIn.shiftFor(java.util.Calendar.getInstance().get(java.util.Calendar.MINUTE), 6 * density)
+        val (sx, sy) = com.nightstand.BurnIn.shiftAt(System.currentTimeMillis(), 6 * density)
         if (!s.overlay) { // hairline divider between the views and the strip
             hairline.color = palette.primary; hairline.alpha = 40
             if (s.vertical) canvas.drawLine(width - paddingRight.toFloat(), height * 0.12f, width - paddingRight.toFloat(), height * 0.88f, hairline)
@@ -294,7 +294,7 @@ class PageContainer(context: Context) : FrameLayout(context) {
                 com.nightstand.BatteryRing.visible(it, com.nightstand.Prefs.hideRingAbove95(context))
         }?.let { b ->
             // Top-left corner, outside the analog clock's circle; drifts with burn-in shift.
-            val (sx, sy) = com.nightstand.BurnIn.shiftFor(java.util.Calendar.getInstance().get(java.util.Calendar.MINUTE), 8 * density)
+            val (sx, sy) = com.nightstand.BurnIn.shiftAt(System.currentTimeMillis(), 8 * density)
             val rr = 11 * density
             com.nightstand.BatteryRing.draw(canvas, 26 * density + sx, 26 * density + sy, rr, b, palette)
         }
