@@ -301,6 +301,7 @@ fun SmartPhotosDebug(tick: Long) {
             com.nightstand.photos.smart.EmbedderHost.State.LOADED -> "loaded"
             com.nightstand.photos.smart.EmbedderHost.State.UNLOADED -> "unloaded"
             com.nightstand.photos.smart.EmbedderHost.State.FAILED -> "failed: " + (engine.host.lastError ?: "?")
+            com.nightstand.photos.smart.EmbedderHost.State.SUSPENDED -> "SUSPENDED — " + (engine.host.lastError ?: "")
         } + " · %.1f MB · %d loads".format(file.length() / 1e6, engine.host.loads)
     }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(14.dp)).background(Surface2).padding(12.dp)) {
@@ -313,5 +314,7 @@ fun SmartPhotosDebug(tick: Long) {
             "DB: ${it.photos} photos · ${it.scored} scored · ${it.junk} junk · ${it.hiddenByYou} hidden · " +
                 "${it.lookAlikes} look-alikes · ${it.bursts} burst extras (${it.groups} groups) · ${it.swipes} live swipes"
         } ?: "DB: …", fontSize = 13.sp)
+        if (engine.host.state == com.nightstand.photos.smart.EmbedderHost.State.SUSPENDED)
+            androidx.compose.material3.TextButton({ engine.resumeModel() }) { Text("Retry the model") }
     }
 }

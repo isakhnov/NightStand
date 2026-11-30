@@ -52,7 +52,9 @@ class SmartPhotos internal constructor(
     private val clock: () -> Long = System::currentTimeMillis,
     private val random: Random = Random.Default,
 ) {
-    val host = EmbedderHost(embedderFactory, worker, log = { com.nightstand.Telemetry.write("photos: $it ${com.nightstand.Telemetry.mem()}") })
+    val host = EmbedderHost(embedderFactory, worker,
+        log = { com.nightstand.WatcherService.log("photos: $it ${com.nightstand.Telemetry.mem()}") },
+        marker = PrefsRunMarker(app))
     private var prompts: PromptTable? = null
     private var promptsTried = false
     private var head: OnlineHead? = null
@@ -78,7 +80,8 @@ class SmartPhotos internal constructor(
 
     /** Smart wanted by the user AND model file present AND runtime not failed. */
     fun smartActive(): Boolean =
-        Prefs.photoSmart(app) && modelAvailable() && host.state != EmbedderHost.State.FAILED
+        Prefs.photoSmart(app) && modelAvailable() && host.state != EmbedderHost.State.FAILED &&
+            host.state != EmbedderHost.State.SUSPENDED
 
     /** Next photo to show (decoded, long side ≤ [maxSide]); null if none. */
     fun next(maxSide: Int, cb: (Pick?) -> Unit) = worker.post {
@@ -135,7 +138,10 @@ class SmartPhotos internal constructor(
     fun trimMemory() = worker.post { host.close("trim") }
 
     /** Model just installed: allow loading again and start over. */
-    fun modelChanged() = worker.post { host.clearFailure(); host.close("model changed"); look.clear() }
+    fun modelChanged() = worker.post { host.clearFailure(); host.resume(); host.close("model changed"); look.clear() }
+
+    /** Debug: try the model again after a crash-loop suspension. */
+    fun resumeModel() = worker.post { host.resume(); look.clear() }
 
     // --- selection (worker thread) --------------------------------------------------
 
@@ -161,6 +167,7 @@ class SmartPhotos internal constructor(
         } else lastMode = when {
             !Prefs.photoSmart(app) -> "random (Smart off)"
             !modelAvailable() -> "random (model missing)"
+            host.state == EmbedderHost.State.SUSPENDED -> "random (model suspended: app died during model runs)"
             else -> "random (Smart unavailable)"
         }
         return randomPick(maxSide)
@@ -259,7 +266,7 @@ class SmartPhotos internal constructor(
     private fun embedAndStore(c: Candidate, withBurst: Boolean): FloatArray? {
         val p = loadPrompts() ?: return null
         val thumb = runCatching { source.thumbnail(c) }.getOrNull() ?: return null
-        val e = host.embed(thumb) ?: return null
+        val e = host.embed(thumb, c.id) ?: return null
         val zs = p.zeroShot(e)
         db.saveScore(c.id, c.uri.toString(), c.takenMs, c.bucket, ModelStore.VERSION, e, zs.margin, zs.top, head().logit(e), clock())
         if (withBurst) runCatching { groupBurst(c) }
