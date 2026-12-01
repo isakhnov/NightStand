@@ -42,12 +42,17 @@ class ChronographTest {
 
     @Before fun setUp() {
         Chronograph.state.reset()
+        // the drawn moonphase face no longer ships as a choice; offer it to these tests
+        com.nightstand.clock.faces.ClockFaces.extraForTest = listOf(MoonphaseChronoFace)
         Prefs.setClockStyle(c, Prefs.ClockStyle.ANALOG)
         Prefs.setClockFace(c, MoonphaseChronoFace.id)
         Prefs.setChronoTap(c, true)
         Weather.current = WeatherNow("Cancún", 77, 61, true, 80, 77, true, System.currentTimeMillis())
     }
-    @After fun tearDown() { Chronograph.state.reset(); Prefs.setClockFace(c, "standard") }
+    @After fun tearDown() {
+        Chronograph.state.reset(); Prefs.setClockFace(c, "standard")
+        com.nightstand.clock.faces.ClockFaces.extraForTest = emptyList()
+    }
 
     // --- pure ---
     @Test fun stateMachine_startStopReset() {
@@ -110,6 +115,24 @@ class ChronographTest {
         assertTrue(Chronograph.elapsed() >= 12_000)
         tap(box, x, y); assertFalse(Chronograph.active)
         assertEquals("taps on the face are the chronograph's", 0, taps); assertEquals(0, doubles)
+    }
+
+    /** A face that only declares the CHRONOGRAPH capability: tap-to-time follows capabilities. */
+    private object CapOnly : com.nightstand.clock.faces.ClockFace {
+        override val id = "cap_only"; override val title = "Cap"; override val subtitle = ""
+        override val capabilities = setOf(com.nightstand.clock.faces.FaceCapability.CHRONOGRAPH)
+        override fun drawDay(c: android.graphics.Canvas, f: com.nightstand.clock.faces.FaceFrame, overlay: ((android.graphics.Canvas) -> Unit)?) =
+            MoonphaseChronoFace.drawDay(c, f, overlay)
+    }
+
+    @Test fun tapToTime_followsTheChronographCapability() {
+        com.nightstand.clock.faces.ClockFaces.extraForTest = listOf(MoonphaseChronoFace, CapOnly)
+        val (x, y) = clockCentre()
+        Prefs.setClockFace(c, CapOnly.id)
+        tap(container(), x, y); assertTrue("capability alone enables it", Chronograph.active)
+        Chronograph.state.reset()
+        Prefs.setClockFace(c, "moonphase_chrono_gone")                     // unknown → Standard: no chronograph
+        tap(container(), x, y); assertFalse(Chronograph.active)
     }
 
     @Test fun standardFace_outsideTheCircle_andNight_leaveTapsAlone() {

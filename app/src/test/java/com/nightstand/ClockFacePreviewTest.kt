@@ -34,7 +34,10 @@ class ClockFacePreviewTest {
 
     @Test fun registryFallsBackToStandard() {
         assertEquals("standard", ClockFaces.byId("nope").id)
-        assertEquals(MoonphaseChronoFace, ClockFaces.byId("moonphase_chrono"))
+        // the drawn moonphase face no longer ships as a choice: a saved "moonphase_chrono" falls back
+        assertEquals("standard", ClockFaces.byId("moonphase_chrono").id)
+        assertEquals(listOf("standard"), ClockFaces.builtIn.map { it.id })
+        assertTrue(ClockFaces.builtIn.single().builtIn)
     }
 
     @Test fun lunarAge_matchesKnownPhases() {
@@ -55,6 +58,7 @@ class ClockFacePreviewTest {
                 if (night) Palette.night() else Palette.DAY, showSeconds = true, sweep = true, density = 2f), null)
         }
         // in the real Weather view, day and night
+        ClockFaces.extraForTest = listOf(MoonphaseChronoFace)
         Prefs.setClockStyle(c, Prefs.ClockStyle.ANALOG); Prefs.setClockFace(c, MoonphaseChronoFace.id)
         Weather.current = WeatherNow("Cancún", 77, 61, true, 80, 77, true, System.currentTimeMillis())
         fun page(night: Boolean): Bitmap {
@@ -68,7 +72,7 @@ class ClockFacePreviewTest {
         }
         val faces = listOf("Day" to face(false), "Night (lume only)" to face(true))
         val pages = listOf("Weather view · day" to page(false), "Weather view · night" to page(true))
-        Prefs.setClockFace(c, "standard")
+        Prefs.setClockFace(c, "standard"); ClockFaces.extraForTest = emptyList()
         val g = 24; val lh = 44
         val pw = pages[0].second.width / 2; val ph = pages[0].second.height / 2
         val sheet = Bitmap.createBitmap(g + 2 * (size + g), g + (size + lh + g) + (ph + lh + g), Bitmap.Config.ARGB_8888)

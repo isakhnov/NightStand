@@ -113,3 +113,31 @@ record their catalog version in `source.json` next to the pack.
 A private catalog (a private GitHub repository) answers 404 without a key: the
 gallery then asks once for a read-only access token, sent as
 `Authorization: token …` and stored encrypted with an Android Keystore key.
+
+## Styles and capabilities (face plugins)
+
+Every face is a plugin. Only **Standard** ships with the app (`ClockFace.builtIn`,
+it can't be removed); all others are face packs. A plugin declares:
+
+- **`styles`** — how it can be shown; Look → Clock lets the owner pick one
+  (`Prefs.faceStyle`, default: the first offered in this order):
+  - `face` — the dial only;
+  - `watch` — the whole watch (needs a `watch` block); lume only at night;
+  - `twilight` — the whole watch with its case faintly visible at night (needs
+    `watch.nightFile`).
+- **`capabilities`** — what the app may offer for it: `chronograph` (tap the face
+  to time, tachymeter readout), `moonphase`, `date`. A pack can't claim what it
+  can't draw: `chronograph` needs a `chrono` hand, `moonphase` the `moon` block and
+  `windowMask`, `date` a `date` hand. Without the lists, both are implied from the
+  pack's parts (format 1 packs: one style — `face`, or `watch`/`twilight` when they
+  have a watch block without/with `nightFile`).
+
+```json
+{"format": 1, "id": "photo_moonphase", "title": "Speedmaster Moonphase",
+ "styles": ["face", "watch", "twilight"],
+ "capabilities": ["chronograph", "moonphase", "date"], "watch": {…}, …}
+```
+
+API: `face.styles`, `face.capabilities`, `face.styled(style)` (a view of the
+same plugin; itself if the style isn't offered). `ClockFaces.current(context)`
+already returns the selected face in its chosen style.

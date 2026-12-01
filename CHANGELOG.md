@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- **Face plugins with styles and capabilities:** a face pack can offer several styles — *face only*, *watch* (the whole watch, lume-only at night) and *watch · twilight* (the whole watch, its case faintly visible at night) — and declares capabilities (chronograph/tachymeter, moonphase, date). Tap-to-time follows the chronograph capability. One Speedmaster Moonphase plugin now offers all three styles.
+- **Only the Standard face ships with the app** (permanent); the drawn Moonphase chrono face is no longer offered as a built-in choice — a saved choice falls back to Standard.
+
 ## v1.5 — faces: gallery, full watch, chronograph
 - **Face gallery** (Look → Clock → Face gallery): every face in your face catalog (`catalog.json` in your face repository), with previews — Install, Update, Use, Remove — no files or links to type. A private catalog asks once for a read-only GitHub access token (paste from the clipboard; kept encrypted with the phone's keystore). Downloads are checked against the catalog's size and SHA-256; installed faces work offline; faces no longer needed can be removed (also ones imported from a file).
 - **Tap the face to time (chronograph):** on faces with a chronograph (Moonphase chrono, photo faces) tap the clock by day to start — the centre chronograph hand sweeps from 12 at 8 beats a second and the 3 o'clock counter runs — tap again to stop (read the tachymeter at the red tip; a small readout shows the elapsed time and, for 7.2–60 s, "≈ N /h"), tap a third time to reset. Chronograph taps don't brighten or unlock; taps elsewhere and at night work as before. Look → Clock → "Tap the face to time" (on by default, shown for faces that have a chronograph).

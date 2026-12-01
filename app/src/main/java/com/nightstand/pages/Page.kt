@@ -56,7 +56,7 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
     /** The face in use, if the analog clock shows and it has a chronograph. */
     protected val chronoFace: com.nightstand.clock.faces.ClockFace?
         get() = com.nightstand.clock.faces.ClockFaces.current(context).takeIf {
-            it.hasChronograph && com.nightstand.Prefs.clockStyle(context) == com.nightstand.Prefs.ClockStyle.ANALOG
+            com.nightstand.clock.faces.FaceCapability.CHRONOGRAPH in it.capabilities && com.nightstand.Prefs.clockStyle(context) == com.nightstand.Prefs.ClockStyle.ANALOG
         }
 
     /** Chronograph running on a face that shows it: redraw at the beat rate. */
