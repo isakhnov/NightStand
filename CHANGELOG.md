@@ -2,6 +2,7 @@
 
 ## v1.4.1
 - **Clock faces (plugins):** the analog clock is drawn by a face with its own day and night looks (Look → Clock → Face). How to add one: docs/clock-faces.md.
+- **Photo faces:** import a *face pack* (Look → Clock → Import face pack): a photo of your own watch's dial with its real hands cut out and turned to the time (sweeping small seconds, date on the crescent hand, soft shadows), and a real moon sliding through the window to tonight's phase. Packs stay in the app's private storage; the format is in docs/clock-faces.md. At night the lume-only face shows.
 - **New face: Moonphase chrono** — a black-dial moonphase chronograph after the owner's calibre-9904 watch (no brand marks): tachymeter bezel, polished flange, lumed batons and leaf hands, 3 o'clock counter at rest, date ring with a crescent-tipped date hand and sweeping small seconds at 9, and a live moonphase at 6 showing tonight's real lunar age. At night only the lume glows, in the night colour.
 - **Sweeping second hand**, like a high-end automatic: it glides in 8 small steps a second (a 28,800 vph movement, as in Omega and Breitling calibres) instead of jumping once a second. Look → Clock → Second hand motion: **Sweep** (default) / Tick. The face redraws 8 times a second only while the second hand shows; "Second hand at night: off" still turns it off at night to save power.
 

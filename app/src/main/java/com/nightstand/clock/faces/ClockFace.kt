@@ -64,11 +64,15 @@ object StandardFace : ClockFace {
         AnalogClock.draw(c, f.cx, f.cy, f.r, f.time, f.palette, f.showSeconds, f.sweep, overlay)
 }
 
-/** Registry of faces; the selected one is a preference (falls back to Standard). */
+/** Registry of faces: built-in ones plus imported photo packs; the selected one is a preference. */
 object ClockFaces {
-    val all: List<ClockFace> = listOf(StandardFace, MoonphaseChronoFace)
+    val builtIn: List<ClockFace> = listOf(StandardFace, MoonphaseChronoFace)
 
-    fun byId(id: String?): ClockFace = all.firstOrNull { it.id == id } ?: StandardFace
+    fun all(c: Context): List<ClockFace> = builtIn + FacePacks.installed(c)
 
-    fun current(c: Context): ClockFace = byId(Prefs.clockFace(c))
+    fun byId(id: String?): ClockFace = builtIn.firstOrNull { it.id == id } ?: StandardFace
+
+    fun byId(c: Context, id: String?): ClockFace = all(c).firstOrNull { it.id == id } ?: StandardFace
+
+    fun current(c: Context): ClockFace = byId(c, Prefs.clockFace(c))
 }

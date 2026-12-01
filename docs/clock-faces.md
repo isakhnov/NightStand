@@ -35,3 +35,29 @@ The analog clock is drawn by a **clock-face plugin**. Nightstand ships the
   redrawn 8× a second, so pre-build `Path`s and `Paint`s; don't allocate per frame.
 - Burn-in shift is applied by the page; don't move the face yourself.
 - Don't draw third-party logos or brand names (the repository is public).
+
+## Photo faces (face packs)
+
+A **face pack** is a `.zip` imported in Look → Clock → *Import face pack*. It is
+drawn by `PhotoFace` (`clock/faces/FacePacks.kt`) and lives only in the app's
+private storage — packs are made from photos of someone's own watch and are
+never part of this repository or the APK.
+
+A flat zip of `face.json` plus PNGs (no folders; `.png` and `face.json` only;
+≤ 12 MB a file, 48 MB in all):
+
+- `dialFile` — hands-free dial photo, centred, transparent outside the bezel;
+  `dialRadiusPx` is the bezel radius in that image.
+- `windowMask` (+ `windowMaskScale`) — grey mask of the moon window, same frame.
+- `moon` — `{file, radiusPx, radiusR, y, travelR}`: a moon image that slides
+  across the window with the real lunar age (new moon hidden left, full centred),
+  clipped by the mask.
+- `hands` — `hour`, `minute`, `chrono` (at rest at 12), `date`, `seconds`,
+  `ctr_hour`, `ctr_min`: `{file, pivotX, pivotY, lengthPx, lengthR}`; each sprite
+  points up with its pivot at (`pivotX`, `pivotY`) in sprite pixels; drawn scaled
+  so `lengthPx` becomes `lengthR × R`, with a soft shadow.
+- `subdials` `{date:[x,y], counter:[x,y]}`, `dateDeg0` (angle of day 1),
+  `capCenter` / `capSub` `{file, radiusPx, radiusR}` (hub caps over the hands),
+  `chronoTail`, `markRing`. Lengths are fractions of R unless they end in `Px`.
+
+At night a photo face shows the drawn lume-only face (in the night colour).
