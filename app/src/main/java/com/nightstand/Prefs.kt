@@ -184,4 +184,11 @@ object Prefs {
     /** Tap the clock face (on faces with a chronograph) to start / stop / reset it. */
     fun chronoTap(c: Context) = sp(c).getBoolean("chronoTap", true)
     fun setChronoTap(c: Context, v: Boolean) = sp(c).edit().putBoolean("chronoTap", v).apply()
+
+    /** Style chosen for a face (if it offers it), else its first style. */
+    fun faceStyle(c: Context, faceId: String, offered: Set<com.nightstand.clock.faces.FaceStyle>): com.nightstand.clock.faces.FaceStyle =
+        sp(c).getString("faceStyle:$faceId", null)?.let { n -> offered.firstOrNull { it.name == n } }
+            ?: com.nightstand.clock.faces.FaceStyle.values().first { it in offered }
+    fun setFaceStyle(c: Context, faceId: String, style: com.nightstand.clock.faces.FaceStyle) =
+        sp(c).edit().putString("faceStyle:$faceId", style.name).apply()
 }

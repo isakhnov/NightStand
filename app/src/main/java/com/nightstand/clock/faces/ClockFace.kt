@@ -41,10 +41,31 @@ class FaceFrame(
  *  - no allocations per frame in the hot path (it may run 8×/s);
  *  - at night use only the palette's night colour (no white, no other hues).
  */
+/** How a face plugin can be shown (a plugin offers one or more; Look → Clock picks one). */
+enum class FaceStyle(val label: String) {
+    FACE("Face only"),            // just the dial
+    WATCH("Watch"),               // the whole watch: case, crown, bracelet
+    TWILIGHT("Watch · twilight"), // the whole watch, with its case faintly visible at night
+}
+
+/** What a face can do; the app enables features from these (e.g. tap to time needs CHRONOGRAPH). */
+enum class FaceCapability { CHRONOGRAPH, MOONPHASE, DATE }
+
 interface ClockFace {
     val id: String
     val title: String
     val subtitle: String
+
+    /** Ships with the app and can't be removed (the Standard face). */
+    val builtIn: Boolean get() = false
+
+    /** Styles this face offers. */
+    val styles: Set<FaceStyle> get() = setOf(FaceStyle.FACE)
+
+    /** This face shown in [style] (falls back to itself if it doesn't offer it). */
+    fun styled(style: FaceStyle): ClockFace = this
+
+    val capabilities: Set<FaceCapability> get() = if (hasChronograph) setOf(FaceCapability.CHRONOGRAPH) else emptySet()
 
     /** Where alarm/timer marks sit, as a fraction of r (1 = the outer tick ring). */
     val markRing: Float get() = 1f
@@ -72,6 +93,7 @@ interface ClockFace {
 
 /** The original Nightstand face (StandBy-style numerals). */
 object StandardFace : ClockFace {
+    override val builtIn = true
     override val id = "standard"
     override val title = "Standard"
     override val subtitle = "Bold numerals, accent second hand"
@@ -89,7 +111,8 @@ object ClockFaces {
 
     fun byId(c: Context, id: String?): ClockFace = all(c).firstOrNull { it.id == id } ?: StandardFace
 
-    fun current(c: Context): ClockFace = byId(c, Prefs.clockFace(c))
+    /** The selected face, in the style chosen for it (Look → Clock). */
+    fun current(c: Context): ClockFace = byId(c, Prefs.clockFace(c)).let { f -> f.styled(Prefs.faceStyle(c, f.id, f.styles)) }
 }
 
 /** Pure: where a face goes in a box, given its horizontal extents. */
