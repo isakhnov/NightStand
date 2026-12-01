@@ -14,6 +14,7 @@ import com.nightstand.clock.faces.PhotoFace
 import com.nightstand.pages.DisplayData
 import com.nightstand.pages.PageContainer
 import com.nightstand.pages.PageRegistry
+import com.nightstand.weather.Weather
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,6 +114,45 @@ class FacePackTest {
         assertTrue(File(c.filesDir, "evil.png").exists().not() && File(c.filesDir, "faces/../evil.png").exists().not())
     }
 
+    @Test fun faceLayout_plainDialUnchanged_wholeWatchKeepsRightPane() {
+        val f = com.nightstand.clock.faces.FaceLayout.fit(1f, 1f, 400f, 300f)
+        assertEquals(150f, f.r, 0.01f); assertEquals(150f, f.cxFromLeft, 0.01f); assertEquals(300f, f.width, 0.01f)
+        val g = com.nightstand.clock.faces.FaceLayout.fit(1.06f, 1.18f, 400f, 380f)
+        assertTrue("never wider than the box", g.width <= 400.01f)
+        assertEquals(400f / 2.24f, g.r, 0.01f); assertEquals(1.06f * g.r, g.cxFromLeft, 0.01f)
+    }
+
+    private fun watchPack(withNight: Boolean) = goodPack() + mapOf(
+        "face.json" to json.replace("\"id\":\"test_face\"", "\"id\":\"test_watch\"")
+            .replace("\"dialFile\"", "\"watch\":{\"file\":\"watch.png\"," +
+                (if (withNight) "\"nightFile\":\"watch_night.png\"," else "") +
+                "\"dialCenterPx\":[120,200],\"dialRadiusPx\":100,\"extentLeft\":1.1,\"extentRight\":1.2,\"bleedVertical\":true},\"dialFile\"").toByteArray(),
+        "watch.png" to png(250, 400) { it.drawColor(0xFF9EA4AB.toInt()) },
+        "watch_night.png" to png(250, 400) { it.drawColor(0x40FFFFFF) },
+    )
+
+    @Test fun wholeWatchPack_rendersInBothClockPages_dayAndNight() {
+        for (night in listOf(false, true)) {
+            val id = FacePacks.import(c, zip(watchPack(withNight = true)))
+            Prefs.setClockFace(c, id); Prefs.setClockStyle(c, Prefs.ClockStyle.ANALOG)
+            val face = ClockFaces.current(c)
+            assertEquals(1.1f, face.extentLeft, 1e-4f); assertEquals(1.2f, face.extentRight, 1e-4f); assertTrue(face.bleedsVertically)
+            val dm = c.resources.displayMetrics
+            for (pageId in listOf("clock_weather", "clock_agenda")) {
+                val box = PageContainer(c)
+                box.setPages(listOf(PageRegistry.all.first { it.id == pageId }.create(c, DisplayData())), null)
+                box.palette = if (night) Palette.night() else Palette.DAY
+                box.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+                box.layout(0, 0, dm.widthPixels, dm.heightPixels)
+                box.draw(Canvas(Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)))
+            }
+            FacePacks.remove(c, id)
+        }
+        // a pack without the optional night silhouette still loads
+        val id = FacePacks.import(c, zip(watchPack(withNight = false)))
+        assertTrue(ClockFaces.byId(c, id) is PhotoFace)
+    }
+
     /** Local only: renders the owner's private pack if NIGHTSTAND_FACEPACK points at it (never in the repo). */
     @Test fun renderPrivatePackIfPresent() {
         val dir = System.getenv("NIGHTSTAND_FACEPACK")?.let(::File)?.takeIf { File(it, "face.json").exists() } ?: return
@@ -132,5 +172,44 @@ class FacePackTest {
         File("build/previews").mkdirs()
         File("build/previews/private-photo-face-day.png").outputStream().use { day.compress(Bitmap.CompressFormat.PNG, 100, it) }
         File("build/previews/private-photo-face-night.png").outputStream().use { night.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** Local only: the private FULL-WATCH pack (NIGHTSTAND_FACEPACK_FULL) in the real pages; never in the repo. */
+    @Test fun renderPrivateFullWatchIfPresent() {
+        val dir = System.getenv("NIGHTSTAND_FACEPACK_FULL")?.let(::File)?.takeIf { File(it, "face.json").exists() } ?: return
+        fun entries(lumeOnly: Boolean) = dir.listFiles()!!.filter { it.extension == "png" || it.name == "face.json" }.associate {
+            it.name to (if (lumeOnly && it.name == "face.json")
+                org.json.JSONObject(it.readText()).apply { getJSONObject("watch").remove("nightFile") }.toString().toByteArray()
+            else it.readBytes())
+        }
+        Prefs.setClockStyle(c, Prefs.ClockStyle.ANALOG)
+        Weather.current = com.nightstand.weather.WeatherNow("Cancún", 77, 61, true, 80, 77, true, System.currentTimeMillis())
+        val dm = c.resources.displayMetrics
+        File("build/previews").mkdirs()
+        fun page(pageId: String, night: Boolean, out: String, data: DisplayData = DisplayData()) {
+            val box = PageContainer(c)
+            box.setPages(listOf(PageRegistry.all.first { it.id == pageId }.create(c, data)), null)
+            box.palette = if (night) Palette.night() else Palette.DAY
+            box.battery = BatteryState(78, true, true, 85)
+            box.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+            box.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            val b = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
+            box.draw(Canvas(b))
+            File("build/previews/$out").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val now = System.currentTimeMillis()
+        val agenda = DisplayData().apply {
+            events = listOf(Event("Dentist", now + 3_600_000, now + 5_400_000, false, 0xFF4285F4.toInt()))
+            notifs = listOf(NotifSummary("com.whatsapp", "WhatsApp", 2, null, null, now))
+        }
+        var id = FacePacks.import(c, zip(entries(false)))
+        Prefs.setClockFace(c, id)
+        page("clock_weather", false, "private-fullwatch-weather-day.png")
+        page("clock_weather", true, "private-fullwatch-weather-night-silhouette.png")
+        page("clock_agenda", false, "private-fullwatch-agenda-day.png", agenda)
+        FacePacks.remove(c, id)
+        id = FacePacks.import(c, zip(entries(true)))
+        Prefs.setClockFace(c, id)
+        page("clock_weather", true, "private-fullwatch-weather-night-lume.png")
     }
 }

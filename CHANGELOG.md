@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Whole-watch photo faces:** a face pack can carry the whole watch — case, crown and pushers, lugs and bracelet — around the dial, lying on the black display with the bracelet running off the top and bottom. Pages make room for the case and crown so the right pane keeps its space; on Up next the bracelet stops above the notification strip. At night: the lume, optionally over a very faint silhouette of the watch in the night colour. Optional `watch` block in face.json (docs/clock-faces.md); existing packs are unchanged.
+
 ## v1.4.1
 - **Clock faces (plugins):** the analog clock is drawn by a face with its own day and night looks (Look → Clock → Face). How to add one: docs/clock-faces.md.
 - **Photo faces:** import a *face pack* (Look → Clock → Import face pack): a photo of your own watch's dial with its real hands cut out and turned to the time (sweeping small seconds, date on the crescent hand, soft shadows), and a real moon sliding through the window to tonight's phase. Packs stay in the app's private storage; the format is in docs/clock-faces.md. At night the lume-only face shows.

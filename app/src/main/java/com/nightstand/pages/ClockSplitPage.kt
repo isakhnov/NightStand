@@ -52,13 +52,17 @@ abstract class ClockSplitPage(context: Context, data: DisplayData) : Page(contex
         val extras = clockExtras()
 
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
-            val r = minOf(h / 2 - pad, w * maxClockFraction / 2 - pad)
             val face = com.nightstand.clock.faces.ClockFaces.current(context)
-            face.draw(c, com.nightstand.clock.faces.FaceFrame(pad + r, h / 2, r, now, p, showSecondHand, sweepSeconds,
+            // a plain dial: r = min(h/2 − pad, (w·frac − 2·pad)/2), as before; a whole watch
+            // takes its case and crown into account, so the right pane keeps its room
+            val fit = com.nightstand.clock.faces.FaceLayout.fit(face.extentLeft, face.extentRight,
+                w * maxClockFraction - 2 * pad, h - 2 * pad)
+            val r = fit.r; val cx = pad + fit.cxFromLeft
+            face.draw(c, com.nightstand.clock.faces.FaceFrame(cx, h / 2, r, now, p, showSecondHand, sweepSeconds,
                 resources.displayMetrics.density)) { cv ->
-                ClockOverlay.drawAnalog(context, cv, pad + r, h / 2, r * face.markRing, now, p, extras)
+                ClockOverlay.drawAnalog(context, cv, cx, h / 2, r * face.markRing, now, p, extras)
             }
-            clockRight = pad + 2 * r
+            clockRight = pad + fit.width
         } else {
             val is24 = DateFormat.is24HourFormat(context)
             val time = DateFormat.format(if (is24) "HH:mm" else "h:mm", now).toString()

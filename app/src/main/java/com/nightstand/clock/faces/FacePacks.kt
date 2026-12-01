@@ -113,8 +113,16 @@ class PhotoFace private constructor(
     private val hands: Map<String, Hand>,
     private val capCenter: Cap, private val capSub: Cap,
     private val tailLen: Float, private val tailW: Float,
+    private val watch: Watch? = null,
 ) : ClockFace {
     override val id get() = ID_PREFIX + packId
+    override val extentLeft get() = watch?.extentLeft ?: 1f
+    override val extentRight get() = watch?.extentRight ?: 1f
+    override val bleedsVertically get() = watch?.bleed ?: false
+
+    /** Optional whole-watch layer (case, crown, bracelet) behind the dial; [night] is an alpha silhouette. */
+    class Watch(val bmp: Bitmap, val night: Bitmap?, val cx: Float, val cy: Float, val rPx: Float,
+                val extentLeft: Float, val extentRight: Float, val bleed: Boolean)
 
     class Hand(val bmp: Bitmap, val shadow: Bitmap, val shadowOff: IntArray, val px: Float, val py: Float, val lenPx: Float, val lenR: Float)
     class Cap(val bmp: Bitmap, val rPx: Float, val rR: Float)
@@ -131,7 +139,17 @@ class PhotoFace private constructor(
     private var moonKey = ""
     private val moonOrigin = FloatArray(2)
 
+    private val nightPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    private fun drawWatch(c: Canvas, f: FaceFrame, bmp: Bitmap, paint: Paint) {
+        val w = watch ?: return
+        val sc = f.r / w.rPx
+        m.reset(); m.postTranslate(-w.cx, -w.cy); m.postScale(sc, sc); m.postTranslate(f.cx, f.cy)
+        c.drawBitmap(bmp, m, paint)
+    }
+
     override fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
+        watch?.let { drawWatch(c, f, it.bmp, bmpPaint) }
         val s = f.r / dialR                        // screen px per dial px
         // dial
         m.reset(); m.postTranslate(-dial.width / 2f, -dial.height / 2f); m.postScale(s, s); m.postTranslate(f.cx, f.cy)
@@ -159,9 +177,19 @@ class PhotoFace private constructor(
         cap(c, capCenter, f.cx, f.cy, f.r)
     }
 
-    /** Night: the watch in the dark — the drawn face's lume only, in the night colour. */
-    override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) =
+    /**
+     * Night: the watch in the dark — the lume only, in the night colour; a whole watch
+     * also shows its faint silhouette (case and bracelet catching a little light).
+     */
+    override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
+        watch?.night?.let { n ->
+            nightPaint.color = f.palette.red      // alpha-only bitmap: painted in the night colour
+            drawWatch(c, f, n, nightPaint)
+            // the dial itself is black in the dark: cover the silhouette inside the bezel
+            fill.color = 0xFF000000.toInt(); c.drawCircle(f.cx, f.cy, f.r * 0.86f, fill)
+        }
         MoonphaseChronoFace.drawNight(c, f, overlay)
+    }
 
     private fun hand(c: Canvas, name: String, x: Float, y: Float, deg: Float, r: Float) {
         val h = hands[name] ?: return
@@ -236,6 +264,15 @@ class PhotoFace private constructor(
             val mo = j.getJSONObject("moon")
             val sub = j.getJSONObject("subdials")
             val tail = j.optJSONObject("chronoTail")
+            val wj = j.optJSONObject("watch")
+            val watch = wj?.let { w ->
+                val ctr = w.getJSONArray("dialCenterPx")
+                Watch(bmp(w.getString("file")),
+                    w.optString("nightFile", "").takeIf { it.isNotEmpty() }?.let { n -> bmp(n).let { b -> b.extractAlpha().also { b.recycle() } } },
+                    ctr.getDouble(0).toFloat(), ctr.getDouble(1).toFloat(), w.getDouble("dialRadiusPx").toFloat(),
+                    w.optDouble("extentLeft", 1.0).toFloat().coerceIn(1f, 3f), w.optDouble("extentRight", 1.0).toFloat().coerceIn(1f, 3f),
+                    w.optBoolean("bleedVertical", false))
+            }
             return PhotoFace(
                 packId = j.getString("id"), title = j.optString("title", j.getString("id")),
                 subtitle = j.optString("subtitle", "Photo face"), markRing = j.optDouble("markRing", 0.815).toFloat(),
@@ -246,6 +283,7 @@ class PhotoFace private constructor(
                 date = arr(sub, "date"), counter = arr(sub, "counter"), dateDeg0 = j.optDouble("dateDeg0", 9.0).toFloat(),
                 hands = hands, capCenter = cap("capCenter"), capSub = cap("capSub"),
                 tailLen = tail?.optDouble("lengthR", 0.17)?.toFloat() ?: 0.17f, tailW = tail?.optDouble("widthR", 0.024)?.toFloat() ?: 0.024f,
+                watch = watch,
             )
         }
 
