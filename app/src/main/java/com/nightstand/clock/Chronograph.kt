@@ -4,22 +4,24 @@ import android.os.SystemClock
 
 /**
  * The chronograph you run by tapping the clock face (faces with a chronograph):
- * tap 1 starts, tap 2 stops (the red tip rests on the tachymeter scale), tap 3
- * resets to 12. Pure state machine; the clock is passed in so it can be tested.
+ * a single tap starts and stops it — like the start/stop pusher, a stopped run
+ * continues when started again (the red tip rests on the tachymeter scale while
+ * stopped) — and a double tap resets it to 12. Pure state machine; the clock is
+ * passed in so it can be tested.
  */
 class ChronoState {
     enum class Mode { RESET, RUNNING, STOPPED }
 
     var mode = Mode.RESET; private set
     private var startedAt = 0L      // clock time of the last start
-    private var banked = 0L         // elapsed before that start (always 0 here: stop → reset, no restart)
+    private var banked = 0L         // elapsed before that start (a stopped run continues)
 
-    /** Advance the state with a tap at [now]; returns the new mode. */
-    fun tap(now: Long): Mode {
+    /** Start/stop pusher at [now]: starts (or continues) a stopped/reset chronograph, stops a running one. */
+    fun toggle(now: Long): Mode {
         mode = when (mode) {
             Mode.RESET -> { startedAt = now; banked = 0; Mode.RUNNING }
-            Mode.RUNNING -> { banked += now - startedAt; Mode.STOPPED }
-            Mode.STOPPED -> { banked = 0; Mode.RESET }
+            Mode.STOPPED -> { startedAt = now; Mode.RUNNING }
+            Mode.RUNNING -> { banked += (now - startedAt).coerceAtLeast(0); Mode.STOPPED }
         }
         return mode
     }
@@ -42,7 +44,8 @@ object Chronograph {
     var listener: (() -> Unit)? = null
 
     fun now() = SystemClock.elapsedRealtime()
-    fun tap(): ChronoState.Mode = state.tap(now()).also { listener?.invoke() }
+    fun toggle(): ChronoState.Mode = state.toggle(now()).also { listener?.invoke() }
+    fun reset() { state.reset(); listener?.invoke() }
     fun elapsed(): Long = state.elapsed(now())
     val running get() = state.running
     val active get() = state.mode != ChronoState.Mode.RESET

@@ -409,6 +409,43 @@ class SmartAndroidTest {
         assertFalse(s.db.liveLabels(PhotoIndexDb.V_LIKE).any { it.mediaId == 42L })
     }
 
+    @Test fun pinchZoomsThePhoto_holdsIt_andResetsOnTheNext() {
+        Prefs.setPhotoSmart(c, false)
+        val s = engine((1L..4L).associateWith { (it * 1000L) to keepVec(it.toInt()) })
+        SmartPhotos.setForTest(s)
+        val container = PageContainer(c)
+        val page = PhotosPage(c, DisplayData())
+        container.setPages(listOf(page), PhotosPage.ID); container.palette = Palette.DAY
+        page.showForPreview(Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888), 6_000, mediaId = 2)
+        layout(container)
+        fun two(action: Int, t: Long, x0: Float, x1: Float, y: Float): MotionEvent {
+            val props = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+            val co = arrayOf(MotionEvent.PointerCoords().apply { x = x0; this.y = y }, MotionEvent.PointerCoords().apply { x = x1; this.y = y })
+            return MotionEvent.obtain(0, t, action, 2, props, co, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        }
+        val x = 1350f; val y = 420f                                 // on the photo
+        container.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x - 40, y, 0))
+        container.dispatchTouchEvent(two(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 10, x - 40, x + 40, y))
+        var t = 20L; var d = 40f
+        repeat(30) { d += 20f; container.dispatchTouchEvent(two(MotionEvent.ACTION_MOVE, t, x - d, x + d, y)); t += 16 }
+        container.dispatchTouchEvent(two(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), t, x - d, x + d, y))
+        container.dispatchTouchEvent(MotionEvent.obtain(0, t + 10, MotionEvent.ACTION_UP, x - d, y, 0))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("spreading two fingers zooms the photo: ${page.zoom}", page.zoom > 1.5f)
+        assertEquals("no swipe happened", 2L, page.currentId)
+        // zoomed in: a vertical drag on the photo doesn't hide it
+        drag(container, 1300f, 200f, 650f)
+        assertNull(s.db.get(2)?.takeIf { it.state != PhotoIndexDb.OK })
+        // a double-tap on the photo brings it back to normal size
+        for (k in 0..1) {
+            val t0 = 5_000L + k * 150L
+            container.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0))
+            container.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_UP, x, y, 0))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("double-tap unzooms", 1f, page.zoom)
+    }
+
     @Test fun swipeOutcome_directionsAndThresholds() {
         assertEquals(1, PhotosPage.swipeOutcome(0.4f, 0f)); assertEquals(-1, PhotosPage.swipeOutcome(-0.4f, 0f))
         assertEquals(0, PhotosPage.swipeOutcome(0.2f, 0f)); assertEquals(0, PhotosPage.swipeOutcome(-0.2f, 0f))

@@ -81,9 +81,29 @@ class PageContainer(context: Context) : FrameLayout(context) {
 
     // --- touch ----------------------------------------------------------------
 
+    // Pinch: handed to the page (the Photos view zooms its photo); while pinching, no swipes or drags.
+    private val pinch = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+            current?.onPinch(d.scaleFactor, d.focusX, d.focusY)
+            return true
+        }
+    }).apply { isQuickScaleEnabled = false }               // double-tap stays a double-tap, never a zoom
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (velocity == null) velocity = VelocityTracker.obtain()
         velocity!!.addMovement(e)
+        pinch.onTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && mode == 5) mode = 0   // a new gesture after a pinch
+        if (e.pointerCount > 1 || pinch.isInProgress) {
+            if (mode == 1) settleInstantly()
+            if (mode == 3) current?.onVerticalDragEnd(0f, 0f, true)
+            mode = 5                                   // pinching: this gesture is the zoom's
+            if (e.actionMasked != MotionEvent.ACTION_UP && e.actionMasked != MotionEvent.ACTION_CANCEL) return true
+        }
+        if (mode == 5) {                               // the last finger lifted after a pinch
+            if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) { velocity?.recycle(); velocity = null; mode = 0 }
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 anim?.cancel(); settleInstantly()
@@ -125,6 +145,7 @@ class PageContainer(context: Context) : FrameLayout(context) {
                 } else if (mode == 0) {
                     // Controls on the page (e.g. play/pause) win over tap/double-tap
                     // and fire immediately, without the double-tap delay.
+                    current?.tapEventTime = e.eventTime
                     if (current?.onTapAt(e.x, e.y) != true) tap(e.eventTime)
                 }
                 velocity?.recycle(); velocity = null

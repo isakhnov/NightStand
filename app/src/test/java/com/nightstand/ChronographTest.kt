@@ -57,13 +57,13 @@ class ChronographTest {
     // --- pure ---
     @Test fun stateMachine_startStopReset() {
         val s = ChronoState()
-        assertEquals(0, s.elapsed(1_000))
-        assertEquals(ChronoState.Mode.RUNNING, s.tap(1_000))
-        assertEquals(2_500, s.elapsed(3_500))
-        assertEquals(ChronoState.Mode.STOPPED, s.tap(31_000))
-        assertEquals(30_000, s.elapsed(99_000))          // frozen when stopped
-        assertEquals(ChronoState.Mode.RESET, s.tap(100_000))
-        assertEquals(0, s.elapsed(100_500))
+        assertEquals(ChronoState.Mode.RUNNING, s.toggle(1_000))
+        assertEquals(10_000, s.elapsed(11_000))
+        assertEquals(ChronoState.Mode.STOPPED, s.toggle(31_000))
+        assertEquals("stopped: the reading holds", 30_000, s.elapsed(90_000))
+        assertEquals("start again: it continues", ChronoState.Mode.RUNNING, s.toggle(100_000))
+        assertEquals(35_000, s.elapsed(105_000))
+        s.reset(); assertEquals(ChronoState.Mode.RESET, s.mode); assertEquals(0, s.elapsed(200_000))
     }
 
     @Test fun tachymeterAndHands() {
@@ -92,6 +92,16 @@ class ChronographTest {
         return box
     }
     private var t0 = 0L
+    /** Several taps in quick succession (150 ms apart): double / triple tap. */
+    private fun taps(v: View, x: Float, y: Float, n: Int) {
+        repeat(n) {
+            v.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0))
+            v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_UP, x, y, 0))
+            t0 += 150
+        }
+        t0 += 2_000
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+    }
     private fun tap(v: View, x: Float, y: Float) {
         v.dispatchTouchEvent(MotionEvent.obtain(t0, t0, MotionEvent.ACTION_DOWN, x, y, 0))
         v.dispatchTouchEvent(MotionEvent.obtain(t0, t0 + 40, MotionEvent.ACTION_UP, x, y, 0))
@@ -105,16 +115,69 @@ class ChronographTest {
         return (14 * d + r) to dm.heightPixels / 2f
     }
 
-    @Test fun tapOnChronoFace_startsStopsResets_andDoesNotBrightenOrUnlock() {
+    @Test fun tapOnChronoFace_startStopContinue_doubleResets_andDoesNotBrightenOrUnlock() {
         val box = container(); var taps = 0; var doubles = 0
         box.onTap = { taps++ }; box.onDoubleTap = { doubles++ }
         val (x, y) = clockCentre()
         tap(box, x, y); assertTrue(Chronograph.running)
         ShadowSystemClock.advanceBy(Duration.ofSeconds(12))
         tap(box, x, y); assertFalse(Chronograph.running); assertTrue(Chronograph.active)
-        assertTrue(Chronograph.elapsed() >= 12_000)
-        tap(box, x, y); assertFalse(Chronograph.active)
+        val first = Chronograph.elapsed(); assertTrue(first >= 12_000)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(5))
+        tap(box, x, y); assertTrue("single tap restarts", Chronograph.running)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(3))
+        assertTrue("it continues from the stopped reading", Chronograph.elapsed() >= first + 3_000)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        taps(box, x, y, 2)                                        // double tap
+        assertFalse("double tap resets", Chronograph.active)
         assertEquals("taps on the face are the chronograph's", 0, taps); assertEquals(0, doubles)
+    }
+
+    private fun two(action: Int, t: Long, x0: Float, x1: Float, y: Float): MotionEvent {
+        val props = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
+        val coords = arrayOf(MotionEvent.PointerCoords().apply { x = x0; this.y = y }, MotionEvent.PointerCoords().apply { x = x1; this.y = y })
+        return MotionEvent.obtain(0, t, action, 2, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0)
+    }
+
+    @Test fun pinchOnTheClock_doesNothing_noSwipeNoTap() {
+        val box = container(); var taps = 0; box.onTap = { taps++ }
+        val (x, y) = clockCentre()
+        box.dispatchTouchEvent(MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, x - 40, y, 0))
+        box.dispatchTouchEvent(two(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 10, x - 40, x + 40, y))
+        var t = 20L; var d = 40f
+        repeat(10) { d += 25f; box.dispatchTouchEvent(two(MotionEvent.ACTION_MOVE, t, x - d, x + d, y)); t += 16 }
+        box.dispatchTouchEvent(two(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), t, x - d, x + d, y))
+        box.dispatchTouchEvent(MotionEvent.obtain(0, t + 10, MotionEvent.ACTION_UP, x - d, y, 0))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertEquals("a pinch is not a tap", 0, taps)
+        assertEquals("nor a swipe", "clock_weather", box.current?.pageId)
+        assertFalse(Chronograph.active)
+    }
+
+    /** A face offering all three styles (and a chronograph). */
+    private object Styled : com.nightstand.clock.faces.ClockFace {
+        override val id = "styled"; override val title = "Styled"; override val subtitle = ""
+        override val styles = com.nightstand.clock.faces.FaceStyle.values().toSet()
+        override val capabilities = setOf(com.nightstand.clock.faces.FaceCapability.CHRONOGRAPH)
+        override fun drawDay(c: android.graphics.Canvas, f: com.nightstand.clock.faces.FaceFrame, overlay: ((android.graphics.Canvas) -> Unit)?) =
+            MoonphaseChronoFace.drawDay(c, f, overlay)
+    }
+
+    @Test fun tripleTapCyclesTheStyle() {
+        com.nightstand.clock.faces.ClockFaces.extraForTest = listOf(Styled)
+        Prefs.setClockFace(c, Styled.id)
+        val box = container(); val (x, y) = clockCentre()
+        fun style() = Prefs.faceStyle(c, Styled.id, Styled.styles)
+        assertEquals(com.nightstand.clock.faces.FaceStyle.FACE, style())
+        taps(box, x, y, 3)
+        assertEquals(com.nightstand.clock.faces.FaceStyle.WATCH, style())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        taps(box, x, y, 3)
+        assertEquals(com.nightstand.clock.faces.FaceStyle.TWILIGHT, style())
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        taps(box, x, y, 3)
+        assertEquals("wraps around", com.nightstand.clock.faces.FaceStyle.FACE, style())
+        com.nightstand.clock.faces.ClockFaces.extraForTest = emptyList()
     }
 
     /** A face that only declares the CHRONOGRAPH capability: tap-to-time follows capabilities. */

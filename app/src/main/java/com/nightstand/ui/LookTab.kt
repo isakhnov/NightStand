@@ -122,8 +122,8 @@ fun LookTab(s: SettingsScope) {
                 }
                 if (com.nightstand.clock.faces.FaceCapability.CHRONOGRAPH in face.capabilities) {
                     var chronoTap by remember { mutableStateOf(Prefs.chronoTap(c)) }
-                    SettingRow("Tap the face to time", "This face has a chronograph (tachymeter): by day, tap the clock to start, " +
-                        "tap to stop and read the tachymeter at the red tip, tap again to reset") {
+                    SettingRow("Tap the face to time", "This face has a chronograph (tachymeter). By day, on the clock: " +
+                        "tap to start or stop (read the tachymeter at the red tip), double-tap to reset, triple-tap for the next style") {
                         Switch(chronoTap, { chronoTap = it; Prefs.setChronoTap(c, it) }, enabled = analog)
                     }
                 }

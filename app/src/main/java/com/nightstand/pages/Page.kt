@@ -47,6 +47,8 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
     open fun onTick() = invalidate()
     /** A tap at (x, y). Return true if the page handled it (a button). */
     open fun onTapAt(x: Float, y: Float): Boolean = chronoTap(x, y)
+    /** Two-finger pinch ([scale] since the last call, about the focus point). Photos zoom; others ignore it. */
+    open fun onPinch(scale: Float, fx: Float, fy: Float): Boolean = false
 
     // --- chronograph on the analog face --------------------------------------------
 
@@ -62,20 +64,53 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
     /** Chronograph running on a face that shows it: redraw at the beat rate. */
     protected val chronoTicking get() = com.nightstand.clock.Chronograph.running && chronoFace != null
 
+    /** Touch-clock time of the tap being handled (set by [PageContainer] before [onTapAt]). */
+    var tapEventTime = 0L
+    private var clockTaps = 0
+    private var lastClockTap = Long.MIN_VALUE / 2
+
     /**
-     * Tap inside the clock circle on a chronograph face, by day: start → stop →
-     * reset. Consumes the tap (so it doesn't also brighten or count toward a
-     * double-tap unlock). At night taps keep their usual meaning.
+     * Taps on the analog clock face, by day:
+     *  - single tap: chronograph start / stop (faces with a chronograph; acts at once, so timing is exact);
+     *  - double tap: chronograph reset;
+     *  - triple tap: next style of the face (Face → Day watch → Twilight watch), for faces with several.
+     * Consumed when the face has either (so they don't brighten or unlock). Elsewhere, at night and
+     * on faces with neither, taps keep their usual meaning (double-tap unlocks).
      */
     protected fun chronoTap(x: Float, y: Float): Boolean {
-        if (clockR <= 0f || palette.night || !com.nightstand.Prefs.chronoTap(context) || chronoFace == null) return false
+        if (clockR <= 0f || palette.night) return false
+        if (com.nightstand.Prefs.clockStyle(context) != com.nightstand.Prefs.ClockStyle.ANALOG) return false
         val dx = x - clockCx; val dy = y - clockCy
         if (dx * dx + dy * dy > clockR * clockR) return false
-        val mode = com.nightstand.clock.Chronograph.tap()
-        performHapticFeedback(if (mode == com.nightstand.clock.ChronoState.Mode.RUNNING)
-            android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK)
+        val chrono = chronoFace != null && com.nightstand.Prefs.chronoTap(context)
+        val base = com.nightstand.clock.faces.ClockFaces.byId(context, com.nightstand.Prefs.clockFace(context))
+        val styles = com.nightstand.clock.faces.FaceStyle.values().filter { it in base.styles }
+        if (!chrono && styles.size < 2) return false
+        val now = tapEventTime.takeIf { it > 0 } ?: android.os.SystemClock.uptimeMillis()
+        clockTaps = if (now - lastClockTap <= MULTI_TAP_MS) clockTaps + 1 else 1
+        lastClockTap = now
+        val hap = android.view.HapticFeedbackConstants.CLOCK_TICK
+        when (clockTaps) {
+            1 -> if (chrono) performHapticFeedback(
+                if (com.nightstand.clock.Chronograph.toggle() == com.nightstand.clock.ChronoState.Mode.RUNNING)
+                    android.view.HapticFeedbackConstants.CONFIRM else hap)
+            2 -> if (chrono) { com.nightstand.clock.Chronograph.reset(); performHapticFeedback(hap) }
+            3 -> if (styles.size > 1) {
+                val cur = com.nightstand.Prefs.faceStyle(context, base.id, base.styles)
+                val next = styles[(styles.indexOf(cur) + 1) % styles.size]
+                com.nightstand.Prefs.setFaceStyle(context, base.id, next)
+                performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                (parent as? PageContainer)?.flash(next.label)
+                (parent as? android.view.View)?.requestLayout()
+            }
+        }
         invalidate()
         return true
+    }
+
+    companion object {
+        /** Taps closer than this count together (double / triple tap on the face). */
+        const val MULTI_TAP_MS = 400L
     }
 
     private val chronoText = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {

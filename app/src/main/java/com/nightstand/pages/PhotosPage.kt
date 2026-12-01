@@ -39,6 +39,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         private const val DAY_MS = 45_000L
         private const val FADE_MS = 1_200L
         private const val QUICK_FADE_MS = 300L
+        const val ZOOM_HOLD_MS = 60_000L
         private const val FALL_MS = 180L
         const val TOAST_MS = 6_000L
         const val LIKE_TOAST_MS = 2_500L
@@ -96,6 +97,26 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     private class Toast(val labelId: Long, val mediaId: Long, val bitmap: Bitmap, val until: Long, val smart: Boolean,
                         val skip: Boolean = false, val like: Boolean? = null)
 
+    // Pinch zoom on the photo (1–4×, about the fingers). The photo holds while zoomed; back to normal
+    // (and the slideshow resumes) by pinching back in, double-tapping the photo, or after a minute untouched.
+    private var userZoom = 1f
+    private var zoomFx = 0f; private var zoomFy = 0f
+    private var zoomTouchedAt = 0L
+    private var lastPhotoTap = -1_000_000L
+    internal val zoom get() = userZoom
+    private fun unzoom() { userZoom = 1f; invalidate() }
+
+    override fun onPinch(scale: Float, fx: Float, fy: Float): Boolean {
+        if (cur == null) return false
+        val lx = fx - shiftX; val ly = fy - shiftY
+        if (userZoom <= 1.001f) { if (!rightRect.contains(lx, ly)) return false; zoomFx = lx; zoomFy = ly }
+        userZoom = (userZoom * scale).coerceIn(1f, 4f)
+        if (userZoom < 1.05f) userZoom = 1f                    // pinched back in: normal again
+        zoomTouchedAt = SystemClock.uptimeMillis()
+        invalidate()
+        return true
+    }
+
     // heart (like): faint by day, full while touched, fades back
     private var curLiked = false
     private var heartUntil = 0L
@@ -135,7 +156,8 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     override fun onTick() {
         engine.night = palette.night
         val period = DAY_MS
-        if (cur != null && SystemClock.uptimeMillis() - shownAt > period) next()
+        if (userZoom > 1f && SystemClock.uptimeMillis() - zoomTouchedAt > ZOOM_HOLD_MS) unzoom()
+        if (cur != null && SystemClock.uptimeMillis() - shownAt > period) if (userZoom <= 1f) next()
         if (toast != null && SystemClock.uptimeMillis() > toast!!.until) toast = null
         invalidate()
     }
@@ -157,7 +179,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
                 else -> null
             }
             if (pick != null) {
-                prev = cur; cur = pick.bitmap; curId = pick.id; curLiked = pick.liked
+                prev = cur; cur = pick.bitmap; curId = pick.id; curLiked = pick.liked; userZoom = 1f
                 fadeMs = if (quick) QUICK_FADE_MS else FADE_MS
                 shownAt = SystemClock.uptimeMillis(); panDir = -panDir
             }
@@ -173,6 +195,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         if (!inPhotoPane(x, y)) return DragTarget.BRIGHTNESS // the clock half
         return when {
             palette.night -> DragTarget.NONE // decision: no swipe-to-hide at night
+            userZoom > 1f -> DragTarget.NONE // zoomed in: no accidental hide/skip
             cur == null || curId < 0 -> DragTarget.NONE
             y < dp(32f) -> DragTarget.NONE // system-bar reveal zone
             SystemClock.uptimeMillis() - shownAt < GUARD_MS -> DragTarget.NONE
@@ -258,6 +281,11 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         val lx = x - shiftX; val ly = y - shiftY
         val now = SystemClock.uptimeMillis()
         if (heartVisible() && heartRect.contains(lx, ly)) { toggleLike(); return true }
+        if (userZoom > 1f && rightRect.contains(lx, ly)) {          // zoomed: double-tap the photo to go back
+            zoomTouchedAt = now
+            if (tapEventTime - lastPhotoTap < MULTI_TAP_MS) { lastPhotoTap = -1_000_000L; unzoom(); return true }
+            lastPhotoTap = tapEventTime
+        }
         // Any touch on the photo brings the heart to full view for a moment (the tap still brightens).
         if (heartVisible() && rightRect.contains(lx, ly)) { heartUntil = now + HEART_SHOW_MS; invalidate() }
         val t = toast ?: return false
@@ -305,6 +333,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
                 c.scale(s, s, r.centerX(), r.centerY())
             }
             val alpha = (fade * 255 * (1f - 0.3f * af)).toInt()
+            if (userZoom > 1.001f) c.scale(userZoom, userZoom, zoomFx, zoomFy)
             drawPhoto(c, bmp, r, t, panDir, alpha)
             c.restore()
             if (fade >= 1f) prev = null

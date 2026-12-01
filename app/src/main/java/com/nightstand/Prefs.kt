@@ -191,4 +191,5 @@ object Prefs {
             ?: com.nightstand.clock.faces.FaceStyle.values().first { it in offered }
     fun setFaceStyle(c: Context, faceId: String, style: com.nightstand.clock.faces.FaceStyle) =
         sp(c).edit().putString("faceStyle:$faceId", style.name).apply()
+
 }

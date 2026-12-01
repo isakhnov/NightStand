@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.6.3
+- **Tachymeter taps:** tap the watch to start or stop — stopping and tapping again *continues* the timing; **double-tap resets** it; **triple-tap cycles the style** (Face → Day watch → Twilight watch), with a short label showing which.
+- **Pinch to zoom photos:** spread two fingers on a photo to zoom in (up to 4×, about your fingers). While zoomed the photo holds and swipes are off. To go back — and resume the slideshow — pinch back in, **double-tap the photo**, or leave it for a minute.
+
 ## v1.6.2
 - **Two modes, day and night:** at night every face shows the same night clock — the Standard face in red — whatever face or style is selected. **Style** (Face / Day watch / Twilight watch) applies by day. (1.6.1 let a face draw its own night look, so Twilight replaced the red night clock.)
 
