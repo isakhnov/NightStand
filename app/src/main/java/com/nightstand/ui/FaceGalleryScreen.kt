@@ -60,9 +60,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Look → Clock → Face gallery: every pack in the face catalog (catalog.json) with a
- * preview — Install / Update / Use / Remove, no URLs or files. A private catalog asks
- * once for a read-only access token (pasted from the clipboard, kept encrypted).
+ * Look → Clock → Face → **Faces**: the faces on this phone (Standard is built in and
+ * permanent; installed plugins can be updated or removed) and the ones available in
+ * the face catalog (catalog.json) — Use / Install / Update / Remove, no URLs. A
+ * private catalog asks once for a read-only access token (pasted, kept encrypted).
  */
 @Composable
 fun FaceGalleryScreen(onBack: () -> Unit, injected: FaceGallery? = null) {
@@ -80,79 +81,125 @@ fun FaceGalleryScreen(onBack: () -> Unit, injected: FaceGallery? = null) {
         busy = "Checking for faces…"; message = null
         scope.launch {
             val r = withContext(Dispatchers.IO) { runCatching { gallery.refresh() } }
-            r.onSuccess { entries = it; needsToken = false; if (it.isEmpty()) message = "The catalog has no faces yet." }
+            r.onSuccess { entries = it; needsToken = false }
                 .onFailure { if (it is FaceGallery.NeedsToken) needsToken = true else message = it.message }
             busy = null; version++
         }
     }
     LaunchedEffect(Unit) { refresh() }
 
+    fun install(e: FaceGallery.Entry) {
+        busy = "Installing ${e.title}…"
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { gallery.install(e) } }
+                .onSuccess { Prefs.setClockFace(c, it); message = null }.onFailure { message = it.message }
+            busy = null; version++
+        }
+    }
+    val importer = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) runCatching { com.nightstand.clock.faces.FacePacks.import(c, uri) }
+            .onSuccess { Prefs.setClockFace(c, it); message = null }.onFailure { message = "Couldn't install: ${it.message}" }
+        version++
+    }
+
     Column(Modifier.fillMaxSize()) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp, end = 20.dp)) {
             IconButton(onBack) { @Suppress("DEPRECATION") Icon(Icons.Filled.ArrowBack, "Back") }
             Column {
-                Text("Face gallery", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
-                Text(busy ?: if (entries.isEmpty()) "Faces from your face catalog" else "${entries.size} face${if (entries.size == 1) "" else "s"} · tap ↻ Check now for new ones",
-                    fontSize = 13.sp, color = Muted)
+                Text("Faces", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text(busy ?: "Choose, install and remove faces", fontSize = 13.sp, color = Muted)
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp)) {
+            val current = remember(version) { Prefs.clockFace(c) }
+            val onPhone = remember(version) { ClockFaces.all(c) }
+            val byId = entries.associateBy { com.nightstand.clock.faces.PhotoFace.ID_PREFIX + it.id }
+            Section("On this phone")
+            onPhone.forEach { f ->
+                val entry = byId[f.id]
+                val update = entry != null && remember(version, entry) { gallery.status(entry) } == FaceGallery.Status.UPDATE
+                FaceRow(f, inUse = current == f.id || (current !in onPhone.map { it.id } && f.builtIn),
+                    detail = if (f.builtIn) "Built in · can\u2019t be removed" else describe(f, entry),
+                    busy = busy != null, update = update,
+                    onUse = { Prefs.setClockFace(c, f.id); version++ },
+                    onUpdate = { entry?.let(::install) },
+                    onRemove = if (f.builtIn || !f.id.startsWith(com.nightstand.clock.faces.PhotoFace.ID_PREFIX)) null else ({
+                        gallery.remove(f.id); if (current == f.id) Prefs.setClockFace(c, "standard"); version++ }))
+            }
+            val available = entries.filter { it.id.let { id -> onPhone.none { f -> f.id == com.nightstand.clock.faces.PhotoFace.ID_PREFIX + id } } }
+            if (available.isNotEmpty() || needsToken) Section("Available")
             if (needsToken) {
                 TokenCard(message, onPaste = {
                     val clip = (c.getSystemService(ClipboardManager::class.java))?.primaryClip?.getItemAt(0)?.coerceToText(c)?.toString()
                     if (clip.isNullOrBlank()) message = "The clipboard is empty: copy the token first."
                     else { gallery.setToken(clip); refresh() }
                 })
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ refresh() }, enabled = busy == null) { Text("↻ Check now") }
-                }
-                message?.let { Text(it, color = Warn, fontSize = 14.sp, modifier = Modifier.padding(8.dp)) }
-                val current = remember(version) { Prefs.clockFace(c) }
-                entries.forEach { e ->
-                    val st = remember(version, e) { gallery.status(e) }
-                    val faceId = com.nightstand.clock.faces.PhotoFace.ID_PREFIX + e.id
-                    PackCard(gallery, e, st, inUse = current == faceId, busy = busy != null,
-                        onInstall = {
-                            busy = "Installing ${e.title}…"
-                            scope.launch {
-                                withContext(Dispatchers.IO) { runCatching { gallery.install(e) } }
-                                    .onSuccess { Prefs.setClockFace(c, it); message = null }
-                                    .onFailure { message = it.message }
-                                busy = null; version++
-                            }
-                        },
-                        onUse = { Prefs.setClockFace(c, faceId); version++ },
-                        onRemove = { gallery.remove(faceId); if (current == faceId) Prefs.setClockFace(c, "standard"); version++ })
-                }
-                // installed faces that aren't in any catalog (imported from a file, or removed from the repo)
-                val orphans = remember(version, entries) {
-                    gallery.installed().filter { i -> entries.none { com.nightstand.clock.faces.PhotoFace.ID_PREFIX + it.id == i.faceId } }
-                }
-                if (orphans.isNotEmpty()) {
-                    Text("ON THIS PHONE ONLY", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp))
-                    orphans.forEach { o ->
-                        val title = remember(o) { ClockFaces.byId(c, o.faceId).title }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(Surface1).padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            TextButton({ gallery.remove(o.faceId); if (current == o.faceId) Prefs.setClockFace(c, "standard"); version++ }) { Text("Remove") }
-                        }
-                    }
-                }
-                Text("Installed faces work offline. Removing a face frees its space; you can install it again any time.",
-                    fontSize = 13.sp, color = Muted, modifier = Modifier.padding(8.dp))
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp).clip(RoundedCornerShape(16.dp)).background(Surface1).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Face catalog", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (gallery.hasToken) "Private catalog · read-only token saved on this phone" else "catalog.json", fontSize = 13.sp, color = Muted)
-                    }
-                    if (gallery.hasToken) TextButton({ gallery.setToken(null); entries = emptyList(); refresh() }) { Text("Forget token") }
-                }
+            }
+            available.forEach { e -> AvailableRow(gallery, e, busy != null) { install(e) } }
+            if (!needsToken) message?.let { Text(it, color = Warn, fontSize = 14.sp, modifier = Modifier.padding(8.dp)) }
+            Spacer(Modifier.height(6.dp))
+            TextButton({ refresh() }, enabled = busy == null) { Text("↻ Check for new faces", fontWeight = FontWeight.SemiBold) }
+            TextButton({ importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+                Text("Install from a file…", color = Muted) }
+            Row(Modifier.padding(start = 12.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (gallery.hasToken) "Face catalog: private · token saved" else "Face catalog", fontSize = 13.sp, color = Muted,
+                    modifier = Modifier.weight(1f))
+                if (gallery.hasToken) TextButton({ gallery.setToken(null); entries = emptyList(); refresh() }) { Text("Forget token", fontSize = 13.sp) }
             }
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+/** "v2 · face · watch · twilight · tachymeter" */
+private fun describe(f: com.nightstand.clock.faces.ClockFace, e: FaceGallery.Entry?): String {
+    val styles = f.styles.sortedBy { it.ordinal }.joinToString(" · ") { when (it) {
+        com.nightstand.clock.faces.FaceStyle.FACE -> "face"; com.nightstand.clock.faces.FaceStyle.WATCH -> "watch"
+        com.nightstand.clock.faces.FaceStyle.TWILIGHT -> "twilight" } }
+    val caps = if (com.nightstand.clock.faces.FaceCapability.CHRONOGRAPH in f.capabilities) " · tachymeter" else ""
+    return (e?.let { "v${it.version} · " } ?: "") + styles + caps
+}
+
+@Composable
+private fun Section(t: String) = Text(t.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted,
+    modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 8.dp))
+
+@Composable
+private fun FaceRow(face: com.nightstand.clock.faces.ClockFace, inUse: Boolean, detail: String, busy: Boolean, update: Boolean,
+                    onUse: () -> Unit, onUpdate: () -> Unit, onRemove: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Surface1).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        FaceThumb(face, 72.dp)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(face.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(detail, fontSize = 13.sp, color = Muted)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            if (inUse) Text("✓ In use", color = Ok, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(8.dp))
+            else TextButton(onUse) { Text("Use", fontWeight = FontWeight.Bold) }
+            if (update) TextButton(onUpdate, enabled = !busy) { Text("Update", color = Accent, fontWeight = FontWeight.Bold) }
+            onRemove?.let { TextButton(it, enabled = !busy) { Text("Remove", color = Muted) } }
+        }
+    }
+}
+
+@Composable
+private fun AvailableRow(gallery: FaceGallery, e: FaceGallery.Entry, busy: Boolean, onInstall: () -> Unit) {
+    val thumb by produceState<ImageBitmap?>(null, e.id, e.version) {
+        value = withContext(Dispatchers.IO) { runCatching { gallery.preview(e)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }.getOrNull() }
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).clip(RoundedCornerShape(18.dp)).background(Surface1).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(72.dp).clip(CircleShape).background(Color.Black)) {
+            thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        }
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("v${e.version} · %.1f MB".format(e.bytes / 1e6) + (if (e.subtitle.isNotEmpty()) "\n${e.subtitle}" else ""), fontSize = 13.sp, color = Muted)
+        }
+        Button(onInstall, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
+            Text("Install", fontWeight = FontWeight.Bold, color = Color.Black) }
     }
 }
 
@@ -168,36 +215,5 @@ private fun TokenCard(message: String?, onPaste: () -> Unit) {
             Text("Paste token from clipboard", fontWeight = FontWeight.Bold, color = Color.Black)
         }
         message?.let { Text(it, fontSize = 13.sp, color = Warn, modifier = Modifier.padding(top = 12.dp), textAlign = TextAlign.Center) }
-    }
-}
-
-@Composable
-private fun PackCard(gallery: FaceGallery, e: FaceGallery.Entry, st: FaceGallery.Status, inUse: Boolean, busy: Boolean,
-                     onInstall: () -> Unit, onUse: () -> Unit, onRemove: () -> Unit) {
-    val thumb by produceState<ImageBitmap?>(null, e.id, e.version) {
-        value = withContext(Dispatchers.IO) { runCatching { gallery.preview(e)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }.getOrNull() }
-    }
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(18.dp)).background(Surface1).padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(96.dp).clip(CircleShape).background(Color.Black)) {
-            thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        }
-        Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Text(e.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            if (e.subtitle.isNotEmpty()) Text(e.subtitle, fontSize = 13.sp, color = Muted)
-            Text("v${e.version} · %.1f MB · %s".format(e.bytes / 1e6, when (st) {
-                FaceGallery.Status.NEW -> "New"; FaceGallery.Status.UPDATE -> "Update available"; FaceGallery.Status.INSTALLED -> "Installed" }),
-                fontSize = 12.sp, color = Muted, modifier = Modifier.padding(top = 4.dp))
-            Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                when (st) {
-                    FaceGallery.Status.NEW -> Button(onInstall, enabled = !busy, colors = ButtonDefaults.buttonColors(containerColor = Accent)) {
-                        Text("Install", fontWeight = FontWeight.Bold, color = Color.Black) }
-                    FaceGallery.Status.UPDATE -> OutlinedButton(onInstall, enabled = !busy) { Text("Update", color = Accent, fontWeight = FontWeight.Bold) }
-                    FaceGallery.Status.INSTALLED -> if (inUse) Text("✓ In use", color = Ok, fontWeight = FontWeight.SemiBold)
-                        else TextButton(onUse) { Text("Use", fontWeight = FontWeight.Bold) }
-                }
-                if (st != FaceGallery.Status.NEW) TextButton(onRemove, enabled = !busy) { Text("Remove", color = Muted) }
-            }
-        }
     }
 }

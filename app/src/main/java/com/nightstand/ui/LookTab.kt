@@ -93,50 +93,37 @@ fun LookTab(s: SettingsScope) {
                     analog = it == 0
                     Prefs.setClockStyle(c, if (analog) Prefs.ClockStyle.ANALOG else Prefs.ClockStyle.DIGITAL); version++
                 })
-                // Clock faces: built-in plus imported photo packs (clock/faces).
-                var faceVersion by remember { mutableIntStateOf(0) }
-                val faces = remember(faceVersion) { com.nightstand.clock.faces.ClockFaces.all(c) }
-                var faceId by remember { mutableStateOf(com.nightstand.clock.faces.ClockFaces.current(c).id) }
-                var importMsg by remember { mutableStateOf<String?>(null) }
-                val importer = androidx.activity.compose.rememberLauncherForActivityResult(
-                    androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-                    if (uri != null) importMsg = runCatching { com.nightstand.clock.faces.FacePacks.import(c, uri) }.fold(
-                        { id -> Prefs.setClockFace(c, id); faceId = id; faceVersion++; version++; "Face pack installed" },
-                        { "Couldn't import: ${it.message}" })
-                }
-                SettingRow("Face", (faces.firstOrNull { it.id == faceId }?.subtitle ?: "") +
-                    "\nDay and night looks: switch Day/Night above" + (importMsg?.let { "\n$it" } ?: ""))
-                androidx.compose.foundation.layout.FlowRow(Modifier.padding(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    faces.forEach { f ->
-                        androidx.compose.material3.FilterChip(f.id == faceId, {
-                            faceId = f.id; Prefs.setClockFace(c, f.id); version++
-                        }, label = { Text(f.title) }, enabled = analog)
-                    }
-                }
-                // Face gallery: faces from the owner's repository, no files or links
-                val newFaces = remember(faceVersion) { runCatching { com.nightstand.clock.faces.gallery.FaceGallery(c).newCount() }.getOrDefault(0) }
-                Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).background(Surface2)
-                    .clickable { galleryOpen = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                // Face: one row (opens the Faces page), the style it's shown in, and what it can do.
+                val face = remember(version, galleryOpen) { com.nightstand.clock.faces.ClockFaces.current(c) }
+                val base = remember(version, galleryOpen) { com.nightstand.clock.faces.ClockFaces.byId(c, Prefs.clockFace(c)) }
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(16.dp)).background(Surface2)
+                    .clickable { galleryOpen = true }.padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text("Face gallery", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                    if (newFaces > 0) Text("$newFaces new", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black,
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Accent).padding(horizontal = 10.dp, vertical = 3.dp))
-                    Text("  ›", fontSize = 22.sp, color = Muted)
-                }
-                Row {
-                    androidx.compose.material3.TextButton({ importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                        Text("Import from a file…")
+                    FaceThumb(base, 56.dp)
+                    Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                        Text("Face", fontSize = 13.sp, color = Muted)
+                        Text(base.title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
-                    if (faceId.startsWith(com.nightstand.clock.faces.PhotoFace.ID_PREFIX)) androidx.compose.material3.TextButton({
-                        com.nightstand.clock.faces.FacePacks.remove(c, faceId)
-                        faceId = "standard"; Prefs.setClockFace(c, faceId); faceVersion++; version++; importMsg = "Face pack removed"
-                    }) { Text("Remove this pack") }
+                    Text("›", fontSize = 26.sp, color = Muted)
                 }
-                if (faces.firstOrNull { it.id == faceId }?.hasChronograph == true) {
+                val styles = com.nightstand.clock.faces.FaceStyle.values().toList()
+                if (base.styles.size > 1) {
+                    var style by remember(base.id) { mutableStateOf(Prefs.faceStyle(c, base.id, base.styles)) }
+                    SettingRow("Style", when (style) {
+                        com.nightstand.clock.faces.FaceStyle.FACE -> "Just the dial"
+                        com.nightstand.clock.faces.FaceStyle.WATCH -> "The whole watch by day, lume only at night"
+                        com.nightstand.clock.faces.FaceStyle.TWILIGHT -> "The whole watch, its case faintly visible at night"
+                    }, Modifier.padding(top = 6.dp))
+                    val offered = styles.filter { it in base.styles }
+                    Segmented(offered.map { it.label.substringBefore(" ·").let { l -> if (it == com.nightstand.clock.faces.FaceStyle.TWILIGHT) "Twilight" else l } },
+                        offered.indexOf(style).coerceAtLeast(0), { i ->
+                            style = offered[i]; Prefs.setFaceStyle(c, base.id, style); version++
+                        })
+                }
+                if (com.nightstand.clock.faces.FaceCapability.CHRONOGRAPH in face.capabilities) {
                     var chronoTap by remember { mutableStateOf(Prefs.chronoTap(c)) }
-                    SettingRow("Tap the face to time (chronograph)",
-                        "By day: tap the clock to start, tap to stop (read the tachymeter at the red tip), tap again to reset") {
+                    SettingRow("Tap the face to time", "This face has a chronograph (tachymeter): by day, tap the clock to start, " +
+                        "tap to stop and read the tachymeter at the red tip, tap again to reset") {
                         Switch(chronoTap, { chronoTap = it; Prefs.setChronoTap(c, it) }, enabled = analog)
                     }
                 }

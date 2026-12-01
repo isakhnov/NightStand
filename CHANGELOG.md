@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- **Faces, simplified:** Look → Clock shows one **Face** row (opens the Faces page), a **Style** selector when the face offers more than one (face only / watch / twilight), and "Tap the face to time" only for faces with a chronograph. The **Faces** page lists the faces on this phone — Standard is built in and can't be removed; installed faces can be used, updated or removed — and the ones available in your face catalog, to install. "Install from a file…" moved there.
+
 ## v1.5 — faces: gallery, full watch, chronograph
 - **Face gallery** (Look → Clock → Face gallery): every face in your face catalog (`catalog.json` in your face repository), with previews — Install, Update, Use, Remove — no files or links to type. A private catalog asks once for a read-only GitHub access token (paste from the clipboard; kept encrypted with the phone's keystore). Downloads are checked against the catalog's size and SHA-256; installed faces work offline; faces no longer needed can be removed (also ones imported from a file).
 - **Tap the face to time (chronograph):** on faces with a chronograph (Moonphase chrono, photo faces) tap the clock by day to start — the centre chronograph hand sweeps from 12 at 8 beats a second and the 3 o'clock counter runs — tap again to stop (read the tachymeter at the red tip; a small readout shows the elapsed time and, for 7.2–60 s, "≈ N /h"), tap a third time to reset. Chronograph taps don't brighten or unlock; taps elsewhere and at night work as before. Look → Clock → "Tap the face to time" (on by default, shown for faces that have a chronograph).
