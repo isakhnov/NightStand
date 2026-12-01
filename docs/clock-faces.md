@@ -92,12 +92,11 @@ lugs and bracelet, lying on the black display. Add to `face.json`:
 Packs without `watch` are unchanged. Faces in code can do the same through
 `ClockFace.extentLeft` / `extentRight` / `bleedsVertically`.
 
-## Face gallery (catalogs)
+## Face gallery (catalog)
 
-Look → Clock → **Face gallery** lists packs from every repository the owner's
-"Nightstand Faces" GitHub App is installed on (read-only *Contents*, device flow,
-non-expiring user tokens; its client ID is `GitHubApp.CLIENT_ID`). A repository
-takes part by having a `catalog.json` at its root:
+Look → Clock → **Face gallery** reads one `catalog.json`
+(`FaceGallery.DEFAULT_CATALOG`: the root of the owner's face repository) and lists
+its packs:
 
 ```json
 {"kind": "nightstand-facepacks", "format": 1, "packs": [
@@ -106,7 +105,11 @@ takes part by having a `catalog.json` at its root:
    "preview": "facepacks/x/preview.png"}]}
 ```
 
-`id` must equal the pack's `face.json` id. The app downloads `zip` and `preview`
-through the GitHub contents API, rejects a zip whose size or SHA-256 differs, and
-shows *Update* when `version` goes up. Installed packs record their source in
-`source.json` next to the pack.
+`zip` and `preview` are relative to the catalog's URL (or absolute, as `url` /
+`previewUrl`). `id` must equal the pack's `face.json` id. A download whose size or
+SHA-256 differs is rejected; a higher `version` shows *Update*. Installed packs
+record their catalog version in `source.json` next to the pack.
+
+A private catalog (a private GitHub repository) answers 404 without a key: the
+gallery then asks once for a read-only access token, sent as
+`Authorization: token …` and stored encrypted with an Android Keystore key.

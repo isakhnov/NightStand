@@ -4,7 +4,6 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -43,46 +42,7 @@ object UrlHttp : Http {
     }
 }
 
-/**
- * Sign-in with GitHub's device flow for the "Nightstand Faces" GitHub App: the app
- * shows a short code, GitHub opens in the browser (already signed in), the user
- * confirms. The app only ever gets what the GitHub App allows: read-only contents of
- * the repositories it's installed on. No client secret (it's a public app); the
- * GitHub App is set to issue non-expiring user tokens, so there's no refresh step.
- */
-class DeviceFlow(private val http: Http, private val clientId: String) {
-    data class Code(val deviceCode: String, val userCode: String, val verificationUri: String, val intervalS: Int, val expiresInS: Int)
-    sealed class Poll {
-        object Pending : Poll()
-        data class SlowDown(val intervalS: Int) : Poll()
-        data class Token(val token: String) : Poll()
-        data class Failed(val reason: String) : Poll()
-    }
-
-    fun start(): Code {
-        val r = http.request("POST", "https://github.com/login/device/code", mapOf("Accept" to "application/json"), mapOf("client_id" to clientId))
-        val j = JSONObject(r.text)
-        require(r.code == 200 && j.has("device_code")) { j.optString("error_description", "GitHub said ${r.code}") }
-        return Code(j.getString("device_code"), j.getString("user_code"), j.getString("verification_uri"),
-            j.optInt("interval", 5), j.optInt("expires_in", 900))
-    }
-
-    fun poll(code: Code): Poll {
-        val r = http.request("POST", "https://github.com/login/oauth/access_token", mapOf("Accept" to "application/json"),
-            mapOf("client_id" to clientId, "device_code" to code.deviceCode, "grant_type" to "urn:ietf:params:oauth:grant-type:device_code"))
-        val j = runCatching { JSONObject(r.text) }.getOrElse { return Poll.Failed("GitHub said ${r.code}") }
-        j.optString("access_token").takeIf { it.isNotEmpty() }?.let { return Poll.Token(it) }
-        return when (j.optString("error")) {
-            "authorization_pending" -> Poll.Pending
-            "slow_down" -> Poll.SlowDown(j.optInt("interval", code.intervalS + 5))
-            "expired_token" -> Poll.Failed("The code expired — start again")
-            "access_denied" -> Poll.Failed("Cancelled on GitHub")
-            else -> Poll.Failed(j.optString("error_description", j.optString("error", "GitHub said ${r.code}")))
-        }
-    }
-}
-
-/** Where the GitHub token lives. */
+/** Where the catalog's access token lives (only needed for a private catalog). */
 interface TokenStore {
     var token: String?
 }
@@ -94,7 +54,7 @@ interface TokenStore {
  */
 class KeystoreTokenStore(c: Context) : TokenStore {
     private val sp = c.getSharedPreferences("face_gallery_auth", Context.MODE_PRIVATE)
-    private val alias = "nightstand-face-gallery"
+    private val alias = "nightstand-face-catalog"
 
     private fun key(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -122,12 +82,3 @@ class KeystoreTokenStore(c: Context) : TokenStore {
         }
 }
 
-/**
- * The "Nightstand Faces" GitHub App (public client: no secret). Created by the owner
- * with read-only Contents permission, device flow enabled and user-token expiry off;
- * installed only on the face repositories. Blank until it exists: the gallery then
- * says so instead of signing in.
- */
-object GitHubApp {
-    const val CLIENT_ID = ""
-}

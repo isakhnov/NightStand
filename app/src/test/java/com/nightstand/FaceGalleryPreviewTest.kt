@@ -37,15 +37,19 @@ class FaceGalleryPreviewTest {
         File("build/previews/face-gallery-$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test fun notConnected() = shot("connect", FaceGallery(c, FaceGalleryTest.FakeHttp(), FaceGalleryTest.MemTokens(null)))
-
-    @Test fun connected() {
+    private fun host(private: Boolean): com.nightstand.clock.faces.gallery.Http {
         val t = FaceGalleryTest()
         val zip = t.javaClass.getDeclaredMethod("packZip", String::class.java).apply { isAccessible = true }.invoke(t, "w1") as ByteArray
-        val http = t.javaClass.getDeclaredMethod("github", ByteArray::class.java, Int::class.java, String::class.java)
-            .apply { isAccessible = true }.invoke(t, zip, 1, FaceGallery.sha256(zip)) as FaceGalleryTest.FakeHttp
-        val g = FaceGallery(c, http, FaceGalleryTest.MemTokens("ghu_x"))
+        return t.javaClass.getDeclaredMethod("host", ByteArray::class.java, Int::class.java, String::class.java, Boolean::class.java)
+            .apply { isAccessible = true }.invoke(t, zip, 1, FaceGallery.sha256(zip), private) as com.nightstand.clock.faces.gallery.Http
+    }
+    private val url = "https://raw.example.com/me/faces/main/catalog.json"
+
+    @Test fun privateAsksForToken() = shot("token", FaceGallery(c, host(true), FaceGalleryTest.MemTokens(null), url))
+
+    @Test fun list() {
+        val g = FaceGallery(c, host(true), FaceGalleryTest.MemTokens("tok"), url)
         g.install(g.refresh().single())
-        shot("connected", g)
+        shot("list", g)
     }
 }

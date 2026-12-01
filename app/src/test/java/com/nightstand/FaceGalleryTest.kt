@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.core.app.ApplicationProvider
 import com.nightstand.clock.faces.FacePacks
-import com.nightstand.clock.faces.gallery.DeviceFlow
 import com.nightstand.clock.faces.gallery.FaceGallery
 import com.nightstand.clock.faces.gallery.Http
 import com.nightstand.clock.faces.gallery.TokenStore
@@ -31,17 +30,6 @@ class FaceGalleryTest {
 
     class MemTokens(override var token: String? = null) : TokenStore
 
-    /** A fake GitHub: routes by URL prefix; records requests. */
-    class FakeHttp : Http {
-        val routes = LinkedHashMap<String, () -> Http.Response>()
-        val seen = mutableListOf<Pair<String, Map<String, String>>>()
-        fun on(url: String, code: Int = 200, body: () -> ByteArray) { routes[url] = { Http.Response(code, body()) } }
-        override fun request(method: String, url: String, headers: Map<String, String>, form: Map<String, String>?): Http.Response {
-            seen += url to headers
-            return routes.entries.firstOrNull { url.startsWith(it.key) }?.value?.invoke() ?: Http.Response(404, "{}".toByteArray())
-        }
-    }
-
     @After fun cleanUp() { FacePacks.installed(c).forEach { FacePacks.remove(c, it.id) } }
 
     private fun png(w: Int, h: Int, draw: (Canvas) -> Unit) = ByteArrayOutputStream().also {
@@ -61,80 +49,72 @@ class FaceGalleryTest {
         return ByteArrayOutputStream().also { o -> ZipOutputStream(o).use { z -> files.forEach { (n, b) -> z.putNextEntry(ZipEntry(n)); z.write(b); z.closeEntry() } } }.toByteArray()
     }
 
-    private val api = "https://api.github.com"
+    private val base = "https://raw.example.com/me/faces/main"
+    private val catalogUrl = "$base/catalog.json"
 
-    private fun github(zip: ByteArray, version: Int = 1, sha: String = FaceGallery.sha256(zip)) = FakeHttp().apply {
-        on("$api/user/installations?") { """{"installations":[{"id":7}]}""".toByteArray() }
-        on("$api/user/installations/7/repositories") { """{"repositories":[{"full_name":"me/faces"},{"full_name":"me/other"}]}""".toByteArray() }
-        on("$api/repos/me/faces/contents/catalog.json") { """{"kind":"nightstand-facepacks","format":1,"packs":[
-            {"id":"w1","title":"Watch one","subtitle":"s","version":$version,"zip":"facepacks/w1-facepack.zip","bytes":${zip.size},"sha256":"$sha","preview":"facepacks/w1/preview.png"},
-            {"id":"bad","title":"Bad","version":1,"zip":"../../etc/x.zip","bytes":1,"sha256":"x"}]}""".toByteArray() }
-        on("$api/repos/me/faces/contents/facepacks/w1-facepack.zip") { zip }
-        on("$api/repos/me/faces/contents/facepacks/w1/preview.png") { png(8, 8) { it.drawColor(Color.RED) } }
+    /** A catalog host; [private] answers 404 unless the token is sent (like raw.githubusercontent.com). */
+    private fun host(zip: ByteArray, version: Int = 1, sha: String = FaceGallery.sha256(zip), private: Boolean = false) = object : Http {
+        val seen = mutableListOf<Pair<String, Map<String, String>>>()
+        override fun request(method: String, url: String, headers: Map<String, String>, form: Map<String, String>?): Http.Response {
+            seen += url to headers
+            if (private && headers["Authorization"] != "token tok") return Http.Response(404, "404: Not Found".toByteArray())
+            return when (url) {
+                catalogUrl -> Http.Response(200, """{"kind":"nightstand-facepacks","format":1,"packs":[
+                    {"id":"w1","title":"Watch one","subtitle":"s","version":$version,"zip":"facepacks/w1-facepack.zip","bytes":${zip.size},"sha256":"$sha","preview":"facepacks/w1/preview.png"},
+                    {"id":"bad","title":"Bad","version":1,"zip":"../../etc/x.zip","bytes":1,"sha256":"x"}]}""".toByteArray())
+                "$base/facepacks/w1-facepack.zip" -> Http.Response(200, zip)
+                "$base/facepacks/w1/preview.png" -> Http.Response(200, png(8, 8) { it.drawColor(Color.RED) })
+                else -> Http.Response(404, ByteArray(0))
+            }
+        }
     }
 
-    @Test fun deviceFlow_pendingSlowDownToken_andFailures() {
-        val h = FakeHttp()
-        h.on("https://github.com/login/device/code") { """{"device_code":"D","user_code":"ABCD-1234","verification_uri":"https://github.com/login/device","interval":5,"expires_in":900}""".toByteArray() }
-        val replies = ArrayDeque(listOf("""{"error":"authorization_pending"}""", """{"error":"slow_down","interval":10}""", """{"access_token":"ghu_x","token_type":"bearer"}"""))
-        h.routes["https://github.com/login/oauth/access_token"] = { Http.Response(200, replies.removeFirst().toByteArray()) }
-        val f = DeviceFlow(h, "Iv1.test")
-        val code = f.start()
-        assertEquals("ABCD-1234", code.userCode)
-        assertEquals(DeviceFlow.Poll.Pending, f.poll(code))
-        assertEquals(DeviceFlow.Poll.SlowDown(10), f.poll(code))
-        assertEquals(DeviceFlow.Poll.Token("ghu_x"), f.poll(code))
-        h.routes["https://github.com/login/oauth/access_token"] = { Http.Response(200, """{"error":"expired_token"}""".toByteArray()) }
-        assertTrue(f.poll(code) is DeviceFlow.Poll.Failed)
-        h.routes["https://github.com/login/oauth/access_token"] = { Http.Response(200, """{"error":"access_denied"}""".toByteArray()) }
-        assertTrue(f.poll(code) is DeviceFlow.Poll.Failed)
-    }
-
-    @Test fun discoverInstallUpdateRemove() {
+    @Test fun publicCatalog_installUpdateRemove() {
         val zip = packZip("w1")
-        var http = github(zip)
-        val tokens = MemTokens("ghu_x")
-        var g = FaceGallery(c, http, tokens)
-        assertEquals(listOf("me/faces", "me/other"), g.repositories())
+        val tokens = MemTokens()
+        var g = FaceGallery(c, host(zip), tokens, catalogUrl)
         val entries = g.refresh()
-        assertEquals("only the valid pack, from the repo that has a catalog", listOf("w1"), entries.map { it.id })
-        assertTrue(http.seen.all { it.second["Authorization"] == "Bearer ghu_x" })
-        assertEquals(FaceGallery.Status.NEW, g.status(entries[0]))
-        assertEquals(1, g.newCount())
+        assertEquals("only the valid pack", listOf("w1"), entries.map { it.id })
+        assertEquals("$base/facepacks/w1-facepack.zip", entries[0].zipUrl)
+        assertEquals(FaceGallery.Status.NEW, g.status(entries[0])); assertEquals(1, g.newCount())
         assertTrue(g.preview(entries[0])!!.isNotEmpty())
         val faceId = g.install(entries[0])
         assertEquals("pack:w1", faceId)
-        assertEquals(FaceGallery.Status.INSTALLED, g.status(entries[0]))
-        assertEquals(0, g.newCount())
-        assertEquals("me/faces", g.installed().single().repo)
-        // the repo publishes v2 → Update
-        http = github(zip, version = 2); g = FaceGallery(c, http, tokens)
+        assertEquals(FaceGallery.Status.INSTALLED, g.status(entries[0])); assertEquals(0, g.newCount())
+        g = FaceGallery(c, host(zip, version = 2), tokens, catalogUrl)
         val v2 = g.refresh().single()
         assertEquals(FaceGallery.Status.UPDATE, g.status(v2))
-        g.install(v2)
-        assertEquals(FaceGallery.Status.INSTALLED, g.status(v2))
-        // remove → New again, and gone from the phone
+        g.install(v2); assertEquals(FaceGallery.Status.INSTALLED, g.status(v2))
         g.remove(faceId)
-        assertEquals(FaceGallery.Status.NEW, g.status(v2))
-        assertTrue(FacePacks.installed(c).isEmpty())
+        assertEquals(FaceGallery.Status.NEW, g.status(v2)); assertTrue(FacePacks.installed(c).isEmpty())
     }
 
-    @Test fun rejectsCorruptDownload_and401Disconnects() {
+    @Test fun privateCatalog_needsTokenOnce() {
         val zip = packZip("w1")
-        val tokens = MemTokens("ghu_x")
-        val g = FaceGallery(c, github(zip, sha = "0".repeat(64)), tokens)
-        val e = g.refresh().single()
-        try { g.install(e); fail("checksum mismatch must not install") } catch (_: IllegalStateException) {}
+        val tokens = MemTokens()
+        val h = host(zip, private = true)
+        val g = FaceGallery(c, h, tokens, catalogUrl)
+        try { g.refresh(); fail("a private catalog must ask for a token") } catch (_: FaceGallery.NeedsToken) {}
+        g.setToken("  tok \n")
+        assertTrue(g.hasToken)
+        g.install(g.refresh().single())
+        assertTrue(h.seen.takeLast(2).all { it.second["Authorization"] == "token tok" })
+        assertEquals(1, FacePacks.installed(c).size)
+    }
+
+    @Test fun rejectsCorruptDownload() {
+        val zip = packZip("w1")
+        val g = FaceGallery(c, host(zip, sha = "0".repeat(64)), MemTokens(), catalogUrl)
+        try { g.install(g.refresh().single()); fail("checksum mismatch must not install") } catch (_: IllegalStateException) {}
         assertTrue(FacePacks.installed(c).isEmpty())
-        val expired = FakeHttp().apply { on("$api/user/installations?", 401) { "{}".toByteArray() } }
-        val g2 = FaceGallery(c, expired, tokens)
-        try { g2.refresh(); fail() } catch (_: IllegalStateException) {}
-        assertNull(tokens.token); assertFalse(g2.connected)
     }
 
     @Test fun catalogParsing() {
-        val list = FaceGallery.parseCatalog("me/r", """{"kind":"nightstand-facepacks","packs":[{"id":"a","zip":"x/a.zip","bytes":3,"sha256":"s"}]}""")
-        assertEquals("a", list.single().title)
-        try { FaceGallery.parseCatalog("me/r", """{"kind":"something-else"}"""); fail() } catch (_: IllegalArgumentException) {}
+        val list = FaceGallery.parseCatalog("https://h/x/catalog.json", """{"kind":"nightstand-facepacks","packs":[
+            {"id":"a","zip":"p/a.zip","bytes":3,"sha256":"s"},{"id":"b","url":"https://cdn/b.zip","bytes":3,"sha256":"s"}]}""")
+        assertEquals("a", list[0].title)
+        assertEquals("https://h/x/p/a.zip", list[0].zipUrl)
+        assertEquals("absolute links work too", "https://cdn/b.zip", list[1].zipUrl)
+        try { FaceGallery.parseCatalog("https://h/c.json", """{"kind":"something-else"}"""); fail() } catch (_: IllegalArgumentException) {}
     }
 }
