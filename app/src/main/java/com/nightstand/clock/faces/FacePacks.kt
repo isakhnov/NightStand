@@ -122,6 +122,8 @@ class PhotoFace private constructor(
     private val watch: Watch? = null,
     private val offered: Set<FaceStyle> = setOf(FaceStyle.FACE),
     private val caps: Set<FaceCapability> = emptySet(),
+    /** Optional dusk look for TWILIGHT at night: the watch in blue light, lume glowing (real colours). */
+    private val twilight: Twilight? = null,
     /** The style this instance draws; other styles are views made by [styled] that share the bitmaps. */
     val style: FaceStyle = offered.first(),
 ) : ClockFace {
@@ -143,13 +145,18 @@ class PhotoFace private constructor(
         if (style == this.style || style !in offered) return this
         return views.getOrPut(style) {
             PhotoFace(packId, title, subtitle, markRing, dial, dialR, mask, maskScale, moon, moonRpx, moonR, moonY, moonTravel,
-                date, counter, dateDeg0, hands, capCenter, capSub, tailLen, tailW, watch, offered, caps, style)
+                date, counter, dateDeg0, hands, capCenter, capSub, tailLen, tailW, watch, offered, caps, twilight, style)
         }
     }
 
     /** Optional whole-watch layer (case, crown, bracelet) behind the dial; [night] is an alpha silhouette. */
     class Watch(val bmp: Bitmap, val night: Bitmap?, val cx: Float, val cy: Float, val rPx: Float,
                 val extentLeft: Float, val extentRight: Float, val bleed: Boolean)
+
+    /** TWILIGHT at night: the dusk watch (same frame as the day watch), dusk hand sprites and their glow. */
+    class Twilight(val watch: Bitmap, val hands: Map<String, TwHand>, val moonDim: Float)
+    /** Same pivot/length as the day hand of that name; [glow] is wider: its pivot x is [glowPx]. */
+    class TwHand(val bmp: Bitmap, val glow: Bitmap?, val glowPx: Float)
 
     class Hand(val bmp: Bitmap, val shadow: Bitmap, val shadowOff: IntArray, val px: Float, val py: Float, val lenPx: Float, val lenR: Float)
     class Cap(val bmp: Bitmap, val rPx: Float, val rR: Float)
@@ -215,6 +222,7 @@ class PhotoFace private constructor(
      * shows the whole watch's faint silhouette (case and bracelet catching a little light).
      */
     override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
+        if (style == FaceStyle.TWILIGHT && twilight != null && watch != null) { drawTwilight(c, f, overlay, twilight); return }
         watch?.night?.takeIf { style == FaceStyle.TWILIGHT }?.let { n ->
             nightPaint.color = f.palette.red      // alpha-only bitmap: painted in the night colour
             drawWatch(c, f, n, nightPaint)
@@ -222,6 +230,60 @@ class PhotoFace private constructor(
             fill.color = 0xFF000000.toInt(); c.drawCircle(f.cx, f.cy, f.r * 0.86f, fill)
         }
         MoonphaseChronoFace.drawNight(c, f, overlay)
+    }
+
+    private val duskPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        colorFilter = android.graphics.LightingColorFilter(0x4A5670, 0x000000)   // polished steel at dusk
+    }
+    private val moonDimPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    /**
+     * The twilight night look (owner's choice, in real colours rather than the night red):
+     * the whole watch at dusk, the live moon dimmed, the hands in dusk light with their lume
+     * glowing softly.
+     */
+    private fun drawTwilight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?, tw: Twilight) {
+        drawWatch(c, f, tw.watch, bmpPaint)
+        val s = f.r / dialR
+        if (FaceCapability.MOONPHASE in caps) moonLayer(f, s)?.let {
+            moonDimPaint.alpha = (255 * tw.moonDim).toInt()
+            c.drawBitmap(it, f.cx + moonOrigin[0], f.cy + moonOrigin[1], moonDimPaint)
+        }
+        val dx = f.cx + date[0] * f.r; val dy = f.cy + date[1] * f.r
+        if (FaceCapability.DATE in caps) twHand(c, tw, "date", dx, dy, dateDeg0 + (f.time.get(Calendar.DAY_OF_MONTH) - 1) * (360f / 31f), f.r)
+        if (f.showSeconds) twHand(c, tw, "seconds", dx, dy,
+            AnalogClock.secondDegrees(f.time.get(Calendar.SECOND), f.time.get(Calendar.MILLISECOND), f.sweep), f.r)
+        cap(c, capSub, dx, dy, f.r, duskPaint)
+        val kx = f.cx + counter[0] * f.r; val ky = f.cy + counter[1] * f.r
+        twHand(c, tw, "ctr_hour", kx, ky, com.nightstand.clock.Chronograph.hoursDeg(f.chronoMs), f.r)
+        twHand(c, tw, "ctr_min", kx, ky, com.nightstand.clock.Chronograph.minutesDeg(f.chronoMs), f.r)
+        cap(c, capSub, kx, ky, f.r, duskPaint)
+        overlay?.invoke(c)
+        val min = f.time.get(Calendar.MINUTE) + f.time.get(Calendar.SECOND) / 60f
+        twHand(c, tw, "hour", f.cx, f.cy, (f.time.get(Calendar.HOUR) + min / 60f) * 30f, f.r)
+        twHand(c, tw, "minute", f.cx, f.cy, min * 6f, f.r)
+        if (FaceCapability.CHRONOGRAPH in caps) {
+            val chronoDeg = com.nightstand.clock.Chronograph.secondsDeg(f.chronoMs)
+            fill.color = 0xFF3C4556.toInt()
+            c.save(); c.rotate(chronoDeg, f.cx, f.cy)
+            rect.set(f.cx - tailW * f.r / 2, f.cy, f.cx + tailW * f.r / 2, f.cy + tailLen * f.r)
+            c.drawRoundRect(rect, tailW * f.r / 2, tailW * f.r / 2, fill)
+            c.restore()
+            twHand(c, tw, "chrono", f.cx, f.cy, chronoDeg, f.r)
+        }
+        cap(c, capCenter, f.cx, f.cy, f.r, duskPaint)
+    }
+
+    private fun twHand(c: Canvas, tw: Twilight, name: String, x: Float, y: Float, deg: Float, r: Float) {
+        val h = hands[name] ?: return
+        val t = tw.hands[name] ?: return hand(c, name, x, y, deg, r)
+        val sc = h.lenR * r / h.lenPx
+        t.glow?.let { g ->                                  // the lume's glow, under the hand
+            m.reset(); m.postTranslate(-t.glowPx, -h.py); m.postScale(sc, sc); m.postRotate(deg); m.postTranslate(x, y)
+            c.drawBitmap(g, m, bmpPaint)
+        }
+        m.reset(); m.postTranslate(-h.px, -h.py); m.postScale(sc, sc); m.postRotate(deg); m.postTranslate(x, y)
+        c.drawBitmap(t.bmp, m, bmpPaint)
     }
 
     private fun hand(c: Canvas, name: String, x: Float, y: Float, deg: Float, r: Float) {
@@ -235,10 +297,10 @@ class PhotoFace private constructor(
         c.drawBitmap(h.bmp, m, bmpPaint)
     }
 
-    private fun cap(c: Canvas, cap: Cap, x: Float, y: Float, r: Float) {
+    private fun cap(c: Canvas, cap: Cap, x: Float, y: Float, r: Float, paint: Paint = bmpPaint) {
         val sc = cap.rR * r / cap.rPx
         m.reset(); m.postTranslate(-cap.bmp.width / 2f, -cap.bmp.height / 2f); m.postScale(sc, sc); m.postTranslate(x, y)
-        c.drawBitmap(cap.bmp, m, bmpPaint)
+        c.drawBitmap(cap.bmp, m, paint)
     }
 
     private fun moonLayer(f: FaceFrame, s: Float): Bitmap? {
@@ -307,13 +369,22 @@ class PhotoFace private constructor(
                     w.optDouble("extentLeft", 1.0).toFloat().coerceIn(1f, 3f), w.optDouble("extentRight", 1.0).toFloat().coerceIn(1f, 3f),
                     w.optBoolean("bleedVertical", false))
             }
+            // Twilight (optional): the dusk night look of the TWILIGHT style
+            val twilight = j.optJSONObject("twilight")?.takeIf { watch != null }?.let { t ->
+                val th = t.optJSONObject("hands") ?: JSONObject()
+                Twilight(bmp(t.getString("watchFile")), th.keys().asSequence().filter { it in hands }.associateWith { n ->
+                    val h = th.getJSONObject(n)
+                    TwHand(bmp(h.getString("file")), h.optString("glow", "").takeIf { it.isNotEmpty() }?.let { bmp(it) },
+                        h.optDouble("glowPivotX", hands[n]!!.px.toDouble()).toFloat())
+                }, t.optDouble("moonDim", 0.45).toFloat().coerceIn(0f, 1f))
+            }
             // Styles: explicit list, or (format 1, one style) what the old fields imply.
             val styles: Set<FaceStyle> = j.optJSONArray("styles")?.let { a ->
                 List(a.length()) { a.getString(it) }.mapNotNull { n -> FaceStyle.values().firstOrNull { it.name.equals(n, true) } }.toSet()
             }?.filter { st -> when (st) {
                 FaceStyle.FACE -> true
                 FaceStyle.WATCH -> watch != null
-                FaceStyle.TWILIGHT -> watch?.night != null
+                FaceStyle.TWILIGHT -> watch?.night != null || twilight != null
             } }?.toSet()?.takeIf { it.isNotEmpty() }
                 ?: setOf(when { watch == null -> FaceStyle.FACE; watch.night != null -> FaceStyle.TWILIGHT; else -> FaceStyle.WATCH })
             // Capabilities: explicit list, or what the pack's parts imply.
@@ -336,7 +407,7 @@ class PhotoFace private constructor(
                 date = arr(sub, "date"), counter = arr(sub, "counter"), dateDeg0 = j.optDouble("dateDeg0", 9.0).toFloat(),
                 hands = hands, capCenter = cap("capCenter"), capSub = cap("capSub"),
                 tailLen = tail?.optDouble("lengthR", 0.17)?.toFloat() ?: 0.17f, tailW = tail?.optDouble("widthR", 0.024)?.toFloat() ?: 0.024f,
-                watch = watch, offered = styles, caps = caps,
+                watch = watch, offered = styles, caps = caps, twilight = twilight,
             )
         }
 

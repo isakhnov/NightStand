@@ -141,3 +141,17 @@ it can't be removed); all others are face packs. A plugin declares:
 API: `face.styles`, `face.capabilities`, `face.styled(style)` (a view of the
 same plugin; itself if the style isn't offered). `ClockFaces.current(context)`
 already returns the selected face in its chosen style.
+
+### Twilight (optional)
+
+```json
+"twilight": {"watchFile": "twilight_watch.png", "moonDim": 0.3,
+  "hands": {"hour": {"file": "twl_hour.png", "glow": "twl_glow_hour.png", "glowPivotX": 60}, …}}
+```
+
+The night look of the *Watch · twilight* style, in real colours: `watchFile` is the
+whole watch at dusk in the same frame as `watch.file`; each hand has a dusk sprite
+with the same pivot and length as its day hand, and an optional wider glow sprite
+(pivot x `glowPivotX`) drawn under it. Hub caps are dimmed; the moon is drawn at
+`moonDim`. Without a `twilight` block, the style uses `watch.nightFile` (a faint
+silhouette in the night colour).

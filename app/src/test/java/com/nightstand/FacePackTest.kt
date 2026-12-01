@@ -267,6 +267,27 @@ class FacePackTest {
         page("clock_weather", true, "private-fullwatch-weather-night-lume.png")
     }
 
+    @Test fun twilightBlock_drawsTheDuskWatchInRealColours() {
+        val watchPng = png(208, 408) { it.drawColor(0xFF8090A0.toInt()) }         // grey day watch
+        val duskPng = png(208, 408) { it.drawColor(0xFF203050.toInt()) }          // blue dusk watch
+        val j = org.json.JSONObject(json).put("id", "tw_face").put("styles", org.json.JSONArray(listOf("face", "watch", "twilight")))
+            .put("watch", org.json.JSONObject().put("file", "w.png").put("dialCenterPx", org.json.JSONArray(listOf(104, 204)))
+                .put("dialRadiusPx", 100).put("extentLeft", 1.04).put("extentRight", 1.04).put("bleedVertical", true))
+            .put("twilight", org.json.JSONObject().put("watchFile", "tw.png").put("moonDim", 0.3)
+                .put("hands", org.json.JSONObject().put("hour", org.json.JSONObject().put("file", "h.png"))))
+        val id = FacePacks.import(c, zip(goodPack() + mapOf("face.json" to j.toString().toByteArray(), "w.png" to watchPng, "tw.png" to duskPng)))
+        val face = ClockFaces.byId(c, id)
+        assertTrue(com.nightstand.clock.faces.FaceStyle.TWILIGHT in face.styles)
+        fun nightPixel(st: com.nightstand.clock.faces.FaceStyle): Int {
+            val b = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+            face.styled(st).draw(Canvas(b), FaceFrame(200f, 200f, 150f, Calendar.getInstance(), Palette.night(), true, true, 2f), null)
+            return b.getPixel(200, 30)                                             // the bracelet, above the dial
+        }
+        val tw = nightPixel(com.nightstand.clock.faces.FaceStyle.TWILIGHT)
+        assertTrue("twilight shows the dusk watch (blue)", Color.blue(tw) > Color.red(tw) && Color.blue(tw) > 40)
+        assertEquals("watch style stays dark at night", Color.BLACK or 0, nightPixel(com.nightstand.clock.faces.FaceStyle.WATCH) or Color.BLACK)
+    }
+
     /** Local only: the private multi-style plugin zip (NIGHTSTAND_PLUGIN) in all three styles, day and night; never in the repo. */
     @Test fun renderPrivatePluginIfPresent() {
         val zipFile = System.getenv("NIGHTSTAND_PLUGIN")?.let(::File)?.takeIf { it.exists() } ?: return
