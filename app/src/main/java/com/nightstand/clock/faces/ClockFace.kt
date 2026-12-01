@@ -103,11 +103,15 @@ object StandardFace : ClockFace {
 
 /** Registry of faces: built-in ones plus imported photo packs; the selected one is a preference. */
 object ClockFaces {
-    val builtIn: List<ClockFace> = listOf(StandardFace, MoonphaseChronoFace)
+    /** Only the Standard face ships with the app; every other face is a plugin (face pack). */
+    val builtIn: List<ClockFace> = listOf(StandardFace)
 
-    fun all(c: Context): List<ClockFace> = builtIn + FacePacks.installed(c)
+    /** Tests only: extra faces to offer (e.g. the drawn moonphase face, which no longer ships as a choice). */
+    @Volatile internal var extraForTest: List<ClockFace> = emptyList()
 
-    fun byId(id: String?): ClockFace = builtIn.firstOrNull { it.id == id } ?: StandardFace
+    fun all(c: Context): List<ClockFace> = builtIn + extraForTest + FacePacks.installed(c)
+
+    fun byId(id: String?): ClockFace = (builtIn + extraForTest).firstOrNull { it.id == id } ?: StandardFace
 
     fun byId(c: Context, id: String?): ClockFace = all(c).firstOrNull { it.id == id } ?: StandardFace
 

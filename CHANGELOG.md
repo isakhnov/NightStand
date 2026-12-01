@@ -2,6 +2,8 @@
 
 ## Unreleased
 - **Faces, simplified:** Look → Clock shows one **Face** row (opens the Faces page), a **Style** selector when the face offers more than one (face only / watch / twilight), and "Tap the face to time" only for faces with a chronograph. The **Faces** page lists the faces on this phone — Standard is built in and can't be removed; installed faces can be used, updated or removed — and the ones available in your face catalog, to install. "Install from a file…" moved there.
+- **Face plugins with styles and capabilities:** a face pack can offer several styles — *face only*, *watch* (the whole watch, lume-only at night) and *watch · twilight* (the whole watch, its case faintly visible at night) — and declares capabilities (chronograph/tachymeter, moonphase, date). Tap-to-time follows the chronograph capability. One Speedmaster Moonphase plugin now offers all three styles.
+- **Only the Standard face ships with the app** (permanent); the drawn Moonphase chrono face is no longer offered as a built-in choice — a saved choice falls back to Standard.
 
 ## v1.5 — faces: gallery, full watch, chronograph
 - **Face gallery** (Look → Clock → Face gallery): every face in your face catalog (`catalog.json` in your face repository), with previews — Install, Update, Use, Remove — no files or links to type. A private catalog asks once for a read-only GitHub access token (paste from the clipboard; kept encrypted with the phone's keystore). Downloads are checked against the catalog's size and SHA-256; installed faces work offline; faces no longer needed can be removed (also ones imported from a file).

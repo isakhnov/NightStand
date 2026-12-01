@@ -113,19 +113,39 @@ class PhotoFace private constructor(
     override val subtitle: String,
     override val markRing: Float,
     private val dial: Bitmap, private val dialR: Float,
-    private val mask: Bitmap, private val maskScale: Float,
-    private val moon: Bitmap, private val moonRpx: Float, private val moonR: Float, private val moonY: Float, private val moonTravel: Float,
+    private val mask: Bitmap?, private val maskScale: Float,
+    private val moon: Bitmap?, private val moonRpx: Float, private val moonR: Float, private val moonY: Float, private val moonTravel: Float,
     private val date: FloatArray, private val counter: FloatArray, private val dateDeg0: Float,
     private val hands: Map<String, Hand>,
     private val capCenter: Cap, private val capSub: Cap,
     private val tailLen: Float, private val tailW: Float,
     private val watch: Watch? = null,
+    private val offered: Set<FaceStyle> = setOf(FaceStyle.FACE),
+    private val caps: Set<FaceCapability> = emptySet(),
+    /** The style this instance draws; other styles are views made by [styled] that share the bitmaps. */
+    val style: FaceStyle = offered.first(),
 ) : ClockFace {
     override val id get() = ID_PREFIX + packId
-    override val hasChronograph get() = "chrono" in hands
-    override val extentLeft get() = watch?.extentLeft ?: 1f
-    override val extentRight get() = watch?.extentRight ?: 1f
-    override val bleedsVertically get() = watch?.bleed ?: false
+    override val styles: Set<FaceStyle> get() = offered
+    override val capabilities: Set<FaceCapability> get() = caps
+    override val hasChronograph get() = FaceCapability.CHRONOGRAPH in caps
+
+    /** Whole watch (case, crown, bracelet) shown: WATCH and TWILIGHT. */
+    private val showWatch get() = watch != null && style != FaceStyle.FACE
+    override val extentLeft get() = if (showWatch) watch!!.extentLeft else 1f
+    override val extentRight get() = if (showWatch) watch!!.extentRight else 1f
+    override val bleedsVertically get() = showWatch && watch!!.bleed
+
+    private val views = HashMap<FaceStyle, PhotoFace>()
+
+    /** This plugin in [style] (a view sharing all bitmaps); itself if the pack doesn't offer it. */
+    override fun styled(style: FaceStyle): ClockFace {
+        if (style == this.style || style !in offered) return this
+        return views.getOrPut(style) {
+            PhotoFace(packId, title, subtitle, markRing, dial, dialR, mask, maskScale, moon, moonRpx, moonR, moonY, moonTravel,
+                date, counter, dateDeg0, hands, capCenter, capSub, tailLen, tailW, watch, offered, caps, style)
+        }
+    }
 
     /** Optional whole-watch layer (case, crown, bracelet) behind the dial; [night] is an alpha silhouette. */
     class Watch(val bmp: Bitmap, val night: Bitmap?, val cx: Float, val cy: Float, val rPx: Float,
@@ -156,16 +176,16 @@ class PhotoFace private constructor(
     }
 
     override fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
-        watch?.let { drawWatch(c, f, it.bmp, bmpPaint) }
+        if (showWatch) drawWatch(c, f, watch!!.bmp, bmpPaint)
         val s = f.r / dialR                        // screen px per dial px
         // dial
         m.reset(); m.postTranslate(-dial.width / 2f, -dial.height / 2f); m.postScale(s, s); m.postTranslate(f.cx, f.cy)
         c.drawBitmap(dial, m, bmpPaint)
         // moon, clipped to the window
-        moonLayer(f, s)?.let { c.drawBitmap(it, f.cx + moonOrigin[0], f.cy + moonOrigin[1], bmpPaint) }
+        if (FaceCapability.MOONPHASE in caps) moonLayer(f, s)?.let { c.drawBitmap(it, f.cx + moonOrigin[0], f.cy + moonOrigin[1], bmpPaint) }
         // subdials (hands under their caps)
         val dx = f.cx + date[0] * f.r; val dy = f.cy + date[1] * f.r
-        hand(c, "date", dx, dy, dateDeg0 + (f.time.get(Calendar.DAY_OF_MONTH) - 1) * (360f / 31f), f.r)
+        if (FaceCapability.DATE in caps) hand(c, "date", dx, dy, dateDeg0 + (f.time.get(Calendar.DAY_OF_MONTH) - 1) * (360f / 31f), f.r)
         if (f.showSeconds) hand(c, "seconds", dx, dy,
             AnalogClock.secondDegrees(f.time.get(Calendar.SECOND), f.time.get(Calendar.MILLISECOND), f.sweep), f.r)
         cap(c, capSub, dx, dy, f.r)
@@ -178,22 +198,24 @@ class PhotoFace private constructor(
         val min = f.time.get(Calendar.MINUTE) + f.time.get(Calendar.SECOND) / 60f
         hand(c, "hour", f.cx, f.cy, (f.time.get(Calendar.HOUR) + min / 60f) * 30f, f.r)
         hand(c, "minute", f.cx, f.cy, min * 6f, f.r)
-        val chronoDeg = com.nightstand.clock.Chronograph.secondsDeg(f.chronoMs)
-        fill.color = 0xFFCDD1D6.toInt()
-        c.save(); c.rotate(chronoDeg, f.cx, f.cy)
-        rect.set(f.cx - tailW * f.r / 2, f.cy, f.cx + tailW * f.r / 2, f.cy + tailLen * f.r)
-        c.drawRoundRect(rect, tailW * f.r / 2, tailW * f.r / 2, fill)
-        c.restore()
-        hand(c, "chrono", f.cx, f.cy, chronoDeg, f.r)
+        if (FaceCapability.CHRONOGRAPH in caps) {
+            val chronoDeg = com.nightstand.clock.Chronograph.secondsDeg(f.chronoMs)
+            fill.color = 0xFFCDD1D6.toInt()
+            c.save(); c.rotate(chronoDeg, f.cx, f.cy)
+            rect.set(f.cx - tailW * f.r / 2, f.cy, f.cx + tailW * f.r / 2, f.cy + tailLen * f.r)
+            c.drawRoundRect(rect, tailW * f.r / 2, tailW * f.r / 2, fill)
+            c.restore()
+            hand(c, "chrono", f.cx, f.cy, chronoDeg, f.r)
+        }
         cap(c, capCenter, f.cx, f.cy, f.r)
     }
 
     /**
-     * Night: the watch in the dark — the lume only, in the night colour; a whole watch
-     * also shows its faint silhouette (case and bracelet catching a little light).
+     * Night: the watch in the dark — the lume only, in the night colour. TWILIGHT also
+     * shows the whole watch's faint silhouette (case and bracelet catching a little light).
      */
     override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
-        watch?.night?.let { n ->
+        watch?.night?.takeIf { style == FaceStyle.TWILIGHT }?.let { n ->
             nightPaint.color = f.palette.red      // alpha-only bitmap: painted in the night colour
             drawWatch(c, f, n, nightPaint)
             // the dial itself is black in the dark: cover the silhouette inside the bezel
@@ -220,6 +242,7 @@ class PhotoFace private constructor(
     }
 
     private fun moonLayer(f: FaceFrame, s: Float): Bitmap? {
+        val mask = mask ?: return null; val moon = moon ?: return null
         val age = MoonphaseChronoFace.lunarAge(f.time.timeInMillis)
         val key = "${f.r.toInt()}:${(age * 48).toInt()}"           // rebuild every ~30 min of lunar age
         if (key == moonKey && moonLayer != null) return moonLayer
@@ -272,7 +295,7 @@ class PhotoFace private constructor(
                     h.getDouble("lengthPx").toFloat(), h.getDouble("lengthR").toFloat())
             }
             fun cap(k: String) = j.getJSONObject(k).let { Cap(bmp(it.getString("file")), it.getDouble("radiusPx").toFloat(), it.getDouble("radiusR").toFloat()) }
-            val mo = j.getJSONObject("moon")
+            val mo = j.optJSONObject("moon")
             val sub = j.getJSONObject("subdials")
             val tail = j.optJSONObject("chronoTail")
             val wj = j.optJSONObject("watch")
@@ -284,17 +307,36 @@ class PhotoFace private constructor(
                     w.optDouble("extentLeft", 1.0).toFloat().coerceIn(1f, 3f), w.optDouble("extentRight", 1.0).toFloat().coerceIn(1f, 3f),
                     w.optBoolean("bleedVertical", false))
             }
+            // Styles: explicit list, or (format 1, one style) what the old fields imply.
+            val styles: Set<FaceStyle> = j.optJSONArray("styles")?.let { a ->
+                List(a.length()) { a.getString(it) }.mapNotNull { n -> FaceStyle.values().firstOrNull { it.name.equals(n, true) } }.toSet()
+            }?.filter { st -> when (st) {
+                FaceStyle.FACE -> true
+                FaceStyle.WATCH -> watch != null
+                FaceStyle.TWILIGHT -> watch?.night != null
+            } }?.toSet()?.takeIf { it.isNotEmpty() }
+                ?: setOf(when { watch == null -> FaceStyle.FACE; watch.night != null -> FaceStyle.TWILIGHT; else -> FaceStyle.WATCH })
+            // Capabilities: explicit list, or what the pack's parts imply.
+            val implied = buildSet {
+                if ("chrono" in hands) add(FaceCapability.CHRONOGRAPH)
+                if (mo != null && j.has("windowMask")) add(FaceCapability.MOONPHASE)
+                if ("date" in hands) add(FaceCapability.DATE)
+            }
+            val caps: Set<FaceCapability> = j.optJSONArray("capabilities")?.let { a ->
+                List(a.length()) { a.getString(it) }.mapNotNull { n -> FaceCapability.values().firstOrNull { it.name.equals(n, true) } }
+                    .filter { it in implied }.toSet()                     // can't claim what the pack can't draw
+            } ?: implied
             return PhotoFace(
                 packId = j.getString("id"), title = j.optString("title", j.getString("id")),
                 subtitle = j.optString("subtitle", "Photo face"), markRing = j.optDouble("markRing", 0.815).toFloat(),
                 dial = bmp(j.getString("dialFile")), dialR = j.getDouble("dialRadiusPx").toFloat(),
-                mask = bmp(j.getString("windowMask"), alphaOnly = true), maskScale = j.optDouble("windowMaskScale", 1.0).toFloat(),
-                moon = bmp(mo.getString("file")), moonRpx = mo.getDouble("radiusPx").toFloat(), moonR = mo.getDouble("radiusR").toFloat(),
-                moonY = mo.getDouble("y").toFloat(), moonTravel = mo.getDouble("travelR").toFloat(),
+                mask = if (mo != null) bmp(j.getString("windowMask"), alphaOnly = true) else null, maskScale = j.optDouble("windowMaskScale", 1.0).toFloat(),
+                moon = mo?.let { bmp(it.getString("file")) }, moonRpx = mo?.getDouble("radiusPx")?.toFloat() ?: 1f, moonR = mo?.getDouble("radiusR")?.toFloat() ?: 0f,
+                moonY = mo?.getDouble("y")?.toFloat() ?: 0f, moonTravel = mo?.getDouble("travelR")?.toFloat() ?: 0f,
                 date = arr(sub, "date"), counter = arr(sub, "counter"), dateDeg0 = j.optDouble("dateDeg0", 9.0).toFloat(),
                 hands = hands, capCenter = cap("capCenter"), capSub = cap("capSub"),
                 tailLen = tail?.optDouble("lengthR", 0.17)?.toFloat() ?: 0.17f, tailW = tail?.optDouble("widthR", 0.024)?.toFloat() ?: 0.024f,
-                watch = watch,
+                watch = watch, offered = styles, caps = caps,
             )
         }
 

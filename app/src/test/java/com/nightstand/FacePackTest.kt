@@ -8,6 +8,8 @@ import android.net.Uri
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.nightstand.clock.faces.ClockFaces
+import com.nightstand.clock.faces.FaceCapability
+import com.nightstand.clock.faces.FaceStyle
 import com.nightstand.clock.faces.FaceFrame
 import com.nightstand.clock.faces.FacePacks
 import com.nightstand.clock.faces.PhotoFace
@@ -17,6 +19,7 @@ import com.nightstand.pages.PageRegistry
 import com.nightstand.weather.Weather
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -153,6 +156,57 @@ class FacePackTest {
         assertTrue(ClockFaces.byId(c, id) is PhotoFace)
     }
 
+    private fun multiStylePack(extra: String) = watchPack(withNight = true).let { p ->
+        p + ("face.json" to String(p.getValue("face.json")).replace("\"format\":1,", "\"format\":1,$extra").toByteArray())
+    }
+
+    @Test fun multiStylePack_offersStylesAndCapabilities() {
+        val id = FacePacks.import(c, zip(multiStylePack("\"styles\":[\"face\",\"watch\",\"twilight\"],\"capabilities\":[\"chronograph\",\"moonphase\",\"date\",\"bogus\"],")))
+        val face = ClockFaces.byId(c, id)
+        assertEquals(setOf(FaceStyle.FACE, FaceStyle.WATCH, FaceStyle.TWILIGHT), face.styles)
+        assertEquals(setOf(FaceCapability.CHRONOGRAPH, FaceCapability.MOONPHASE, FaceCapability.DATE), face.capabilities)
+        // FACE: the dial only; WATCH/TWILIGHT: the whole watch's extents
+        val f = face.styled(FaceStyle.FACE); val w = face.styled(FaceStyle.WATCH); val t = face.styled(FaceStyle.TWILIGHT)
+        assertEquals(1f, f.extentLeft, 0f); assertFalse(f.bleedsVertically)
+        assertEquals(1.1f, w.extentLeft, 1e-4f); assertEquals(1.2f, w.extentRight, 1e-4f); assertTrue(w.bleedsVertically)
+        assertTrue("views share the plugin", w === face.styled(FaceStyle.WATCH) && w.id == face.id && t.capabilities == face.capabilities)
+        // the style pref drives ClockFaces.current; default = the first offered (face only)
+        Prefs.setClockFace(c, id)
+        assertEquals(1f, ClockFaces.current(c).extentLeft, 0f)
+        Prefs.setFaceStyle(c, id, FaceStyle.WATCH)
+        assertEquals(1.1f, ClockFaces.current(c).extentLeft, 1e-4f)
+        // night: twilight shows the faint case outside the dial, watch (lume only) doesn't
+        fun nightPixel(st: FaceStyle): Int {
+            val b = Bitmap.createBitmap(400, 500, Bitmap.Config.ARGB_8888); Canvas(b).drawColor(Color.BLACK)
+            face.styled(st).draw(Canvas(b), FaceFrame(200f, 250f, 100f, Calendar.getInstance(), Palette.night(), true, true, 2f), null)
+            return b.getPixel(200, 70)                                  // on the case/bracelet, outside the dial
+        }
+        assertEquals(Color.BLACK, nightPixel(FaceStyle.WATCH))
+        assertTrue("twilight silhouette", Color.red(nightPixel(FaceStyle.TWILIGHT)) > 0)
+        // unknown style for this face: itself
+        val plain = ClockFaces.byId(c, FacePacks.import(c, zip(goodPack())))
+        assertEquals(setOf(FaceStyle.FACE), plain.styles)
+        assertTrue(plain.styled(FaceStyle.WATCH) === plain)
+    }
+
+    @Test fun capabilities_derivedFromParts_andCantBeOverclaimed() {
+        // format-1 pack without lists: implied from its hands/moon
+        val id = FacePacks.import(c, zip(goodPack()))
+        assertEquals(setOf(FaceCapability.CHRONOGRAPH, FaceCapability.MOONPHASE, FaceCapability.DATE), ClockFaces.byId(c, id).capabilities)
+        // no chrono hand: claiming "chronograph" doesn't make it one; no moon block: no moonphase
+        val noChrono = String(goodPack().getValue("face.json"))
+            .replace("\"id\":\"test_face\"", "\"id\":\"no_chrono\"")
+            .replace(Regex("\"chrono\":\\{[^}]*\\},"), "")
+            .replace(Regex("\"moon\":\\{[^}]*\\},"), "")
+            .replace("\"format\":1,", "\"format\":1,\"capabilities\":[\"chronograph\",\"date\"],")
+        val id2 = FacePacks.import(c, zip(goodPack() + ("face.json" to noChrono.toByteArray())))
+        val face = ClockFaces.byId(c, id2)
+        assertEquals(setOf(FaceCapability.DATE), face.capabilities)
+        assertFalse(face.hasChronograph)
+        val b = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888)
+        face.draw(Canvas(b), FaceFrame(150f, 150f, 140f, Calendar.getInstance(), Palette.DAY, true, true, 2f), null) // no moon, no chrono: still draws
+    }
+
     /** Local only: renders the owner's private pack if NIGHTSTAND_FACEPACK points at it (never in the repo). */
     @Test fun renderPrivatePackIfPresent() {
         val dir = System.getenv("NIGHTSTAND_FACEPACK")?.let(::File)?.takeIf { File(it, "face.json").exists() } ?: return
@@ -211,5 +265,33 @@ class FacePackTest {
         id = FacePacks.import(c, zip(entries(true)))
         Prefs.setClockFace(c, id)
         page("clock_weather", true, "private-fullwatch-weather-night-lume.png")
+    }
+
+    /** Local only: the private multi-style plugin zip (NIGHTSTAND_PLUGIN) in all three styles, day and night; never in the repo. */
+    @Test fun renderPrivatePluginIfPresent() {
+        val zipFile = System.getenv("NIGHTSTAND_PLUGIN")?.let(::File)?.takeIf { it.exists() } ?: return
+        val id = FacePacks.import(c, Uri.fromFile(zipFile))
+        Prefs.setClockFace(c, id); Prefs.setClockStyle(c, Prefs.ClockStyle.ANALOG)
+        Weather.current = com.nightstand.weather.WeatherNow("Cancún", 77, 61, true, 80, 77, true, System.currentTimeMillis())
+        val dm = c.resources.displayMetrics
+        File("build/previews").mkdirs()
+        for (st in ClockFaces.byId(c, id).styles) for (night in listOf(false, true)) {
+            Prefs.setFaceStyle(c, id, st)
+            val box = PageContainer(c)
+            box.setPages(listOf(PageRegistry.all.first { it.id == "clock_weather" }.create(c, DisplayData())), null)
+            box.palette = if (night) Palette.night() else Palette.DAY
+            box.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY))
+            box.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            val b = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888); box.draw(Canvas(b))
+            File("build/previews/private-plugin-${st.name.lowercase()}-${if (night) "night" else "day"}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        // gallery thumbnail: the dial, face-only, by day
+        val t = Calendar.getInstance().apply { set(2026, Calendar.DECEMBER, 1, 10, 9, 30) }
+        val thumb = Bitmap.createBitmap(960, 960, Bitmap.Config.ARGB_8888).also { b ->
+            Canvas(b).drawColor(Color.BLACK)
+            ClockFaces.byId(c, id).styled(FaceStyle.FACE).draw(Canvas(b), FaceFrame(480f, 480f, 470f, t, Palette.DAY, true, true, 2f), null)
+        }
+        Bitmap.createScaledBitmap(thumb, 480, 480, true).let { s ->
+            File("build/previews/private-plugin-thumb.png").outputStream().use { s.compress(Bitmap.CompressFormat.PNG, 100, it) } }
     }
 }
