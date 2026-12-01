@@ -99,20 +99,42 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
 
     // Pinch zoom on the photo (1–4×, about the fingers). The photo holds while zoomed; back to normal
     // (and the slideshow resumes) by pinching back in, double-tapping the photo, or after a minute untouched.
+    // The first pinch freezes the slow pan/zoom where it is. Spreading zooms in (to 4×); pinching
+    // in zooms out, back to the whole photo as it first appeared (the fitted start of the pan).
     private var userZoom = 1f
     private var zoomFx = 0f; private var zoomFy = 0f
     private var zoomTouchedAt = 0L
     private var lastPhotoTap = -1_000_000L
+    private var frozenT = -1L                                   // pan time held while zoomed; -1 = not zoomed
+    private val zoomed get() = frozenT >= 0
     internal val zoom get() = userZoom
-    private fun unzoom() { userZoom = 1f; invalidate() }
+    private fun kb(b: Bitmap, t: Long) = KenBurns.frame(b.width, b.height, rightRect.width(), rightRect.height(), t, ZOOM_MS, DAY_MS, panDir)
+    /** The zoom (below 1) at which the photo is back to its start: the whole photo, fitted. */
+    internal fun minZoom(): Float {
+        val b = cur ?: return 1f
+        if (!zoomed || rightRect.isEmpty) return 1f
+        return (kb(b, 0).scale / kb(b, frozenT).scale).coerceAtMost(1f)
+    }
+    private fun unzoom() {
+        if (!zoomed) return
+        val atStart = userZoom <= minZoom() + 0.02f
+        // Resume the slideshow: from the very start if zoomed all the way out, else where it froze.
+        shownAt = SystemClock.uptimeMillis() - (if (atStart) 0L else frozenT)
+        frozenT = -1L; userZoom = 1f; invalidate()
+    }
+    private fun clearZoom() { frozenT = -1L; userZoom = 1f }
 
     override fun onPinch(scale: Float, fx: Float, fy: Float): Boolean {
         if (cur == null) return false
         val lx = fx - shiftX; val ly = fy - shiftY
-        if (userZoom <= 1.001f) { if (!rightRect.contains(lx, ly)) return false; zoomFx = lx; zoomFy = ly }
-        userZoom = (userZoom * scale).coerceIn(1f, 4f)
-        if (userZoom < 1.05f) userZoom = 1f                    // pinched back in: normal again
-        zoomTouchedAt = SystemClock.uptimeMillis()
+        val now = SystemClock.uptimeMillis()
+        if (!zoomed) {
+            if (!rightRect.contains(lx, ly)) return false
+            zoomFx = lx; zoomFy = ly; userZoom = 1f
+            frozenT = (now - shownAt).coerceAtLeast(0L)
+        }
+        userZoom = (userZoom * scale).coerceIn(minZoom(), 4f)
+        zoomTouchedAt = now
         invalidate()
         return true
     }
@@ -136,7 +158,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
 
     /** Preview/test: show [b] as if loaded [ageMs] ago ([mediaId] makes it swipeable). */
     internal fun showForPreview(b: Bitmap, ageMs: Long, mediaId: Long = -1) {
-        cur = b; curId = mediaId; prev = null; shownAt = SystemClock.uptimeMillis() - ageMs; curLiked = false
+        cur = b; curId = mediaId; prev = null; shownAt = SystemClock.uptimeMillis() - ageMs; curLiked = false; clearZoom()
     }
 
     internal val currentId get() = curId
@@ -156,8 +178,8 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     override fun onTick() {
         engine.night = palette.night
         val period = DAY_MS
-        if (userZoom > 1f && SystemClock.uptimeMillis() - zoomTouchedAt > ZOOM_HOLD_MS) unzoom()
-        if (cur != null && SystemClock.uptimeMillis() - shownAt > period) if (userZoom <= 1f) next()
+        if (zoomed && SystemClock.uptimeMillis() - zoomTouchedAt > ZOOM_HOLD_MS) unzoom()
+        if (cur != null && !zoomed && SystemClock.uptimeMillis() - shownAt > period) next()
         if (toast != null && SystemClock.uptimeMillis() > toast!!.until) toast = null
         invalidate()
     }
@@ -179,7 +201,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
                 else -> null
             }
             if (pick != null) {
-                prev = cur; cur = pick.bitmap; curId = pick.id; curLiked = pick.liked; userZoom = 1f
+                prev = cur; cur = pick.bitmap; curId = pick.id; curLiked = pick.liked; clearZoom()
                 fadeMs = if (quick) QUICK_FADE_MS else FADE_MS
                 shownAt = SystemClock.uptimeMillis(); panDir = -panDir
             }
@@ -195,7 +217,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         if (!inPhotoPane(x, y)) return DragTarget.BRIGHTNESS // the clock half
         return when {
             palette.night -> DragTarget.NONE // decision: no swipe-to-hide at night
-            userZoom > 1f -> DragTarget.NONE // zoomed in: no accidental hide/skip
+            zoomed -> DragTarget.NONE // zoomed in: no accidental hide/skip
             cur == null || curId < 0 -> DragTarget.NONE
             y < dp(32f) -> DragTarget.NONE // system-bar reveal zone
             SystemClock.uptimeMillis() - shownAt < GUARD_MS -> DragTarget.NONE
@@ -281,7 +303,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         val lx = x - shiftX; val ly = y - shiftY
         val now = SystemClock.uptimeMillis()
         if (heartVisible() && heartRect.contains(lx, ly)) { toggleLike(); return true }
-        if (userZoom > 1f && rightRect.contains(lx, ly)) {          // zoomed: double-tap the photo to go back
+        if (zoomed && rightRect.contains(lx, ly)) {          // zoomed: double-tap the photo to go back
             zoomTouchedAt = now
             if (tapEventTime - lastPhotoTap < MULTI_TAP_MS) { lastPhotoTap = -1_000_000L; unzoom(); return true }
             lastPhotoTap = tapEventTime
@@ -295,7 +317,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
         toast = null
         // Put the same photo back on screen.
         prev = cur; cur = t.bitmap; curId = t.mediaId
-        fadeMs = QUICK_FADE_MS; shownAt = SystemClock.uptimeMillis()
+        fadeMs = QUICK_FADE_MS; shownAt = SystemClock.uptimeMillis(); clearZoom()
         invalidate()
         return true
     }
@@ -333,8 +355,17 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
                 c.scale(s, s, r.centerX(), r.centerY())
             }
             val alpha = (fade * 255 * (1f - 0.3f * af)).toInt()
-            if (userZoom > 1.001f) c.scale(userZoom, userZoom, zoomFx, zoomFy)
-            drawPhoto(c, bmp, r, t, panDir, alpha)
+            if (!zoomed) drawPhoto(c, bmp, r, t, panDir, alpha)
+            else if (userZoom >= 1f) {
+                c.scale(userZoom, userZoom, zoomFx, zoomFy)
+                drawPhoto(c, bmp, r, frozenT, panDir, alpha)
+            } else {                                            // zoomed out: towards the fitted start
+                val f1 = kb(bmp, frozenT); val f0 = kb(bmp, 0)
+                val lo = minZoom()
+                val k = if (lo >= 1f) 0f else ((1f - userZoom) / (1f - lo)).coerceIn(0f, 1f)
+                drawFrame(c, bmp, r, KenBurns.Frame(f1.scale + (f0.scale - f1.scale) * k,
+                    f1.left + (f0.left - f1.left) * k, f1.top + (f0.top - f1.top) * k), alpha)
+            }
             c.restore()
             if (fade >= 1f) prev = null
         }
@@ -449,7 +480,10 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     }
 
     private fun drawPhoto(c: Canvas, b: Bitmap, r: RectF, t: Long, dir: Int, alpha: Int) {
-        val f = KenBurns.frame(b.width, b.height, r.width(), r.height(), t, ZOOM_MS, DAY_MS, dir)
+        drawFrame(c, b, r, KenBurns.frame(b.width, b.height, r.width(), r.height(), t, ZOOM_MS, DAY_MS, dir), alpha)
+    }
+
+    private fun drawFrame(c: Canvas, b: Bitmap, r: RectF, f: KenBurns.Frame, alpha: Int) {
         bmpPaint.alpha = alpha.coerceIn(0, 255)
         c.save()
         c.translate(r.left + f.left, r.top + f.top)

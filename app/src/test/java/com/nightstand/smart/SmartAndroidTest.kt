@@ -416,7 +416,7 @@ class SmartAndroidTest {
         val container = PageContainer(c)
         val page = PhotosPage(c, DisplayData())
         container.setPages(listOf(page), PhotosPage.ID); container.palette = Palette.DAY
-        page.showForPreview(Bitmap.createBitmap(160, 120, Bitmap.Config.ARGB_8888), 6_000, mediaId = 2)
+        page.showForPreview(Bitmap.createBitmap(300, 100, Bitmap.Config.ARGB_8888), 6_000, mediaId = 2)
         layout(container)
         fun two(action: Int, t: Long, x0: Float, x1: Float, y: Float): MotionEvent {
             val props = Array(2) { i -> MotionEvent.PointerProperties().apply { id = i; toolType = MotionEvent.TOOL_TYPE_FINGER } }
@@ -444,6 +444,19 @@ class SmartAndroidTest {
         }
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("double-tap unzooms", 1f, page.zoom)
+        // pinching in zooms out below the frozen pan, but no further than the whole photo as it started
+        val lo = run {
+            container.dispatchTouchEvent(MotionEvent.obtain(9_000, 9_000, MotionEvent.ACTION_DOWN, x - 400, y, 0))
+            container.dispatchTouchEvent(two(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 9_010, x - 400, x + 400, y))
+            var tt = 9_020L; var dd = 400f
+            repeat(30) { dd -= 12f; container.dispatchTouchEvent(two(MotionEvent.ACTION_MOVE, tt, x - dd, x + dd, y)); tt += 16 }
+            container.dispatchTouchEvent(two(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), tt, x - dd, x + dd, y))
+            container.dispatchTouchEvent(MotionEvent.obtain(9_000, tt + 10, MotionEvent.ACTION_UP, x - dd, y, 0))
+            page.minZoom()
+        }
+        assertTrue("the photo was shown filled (6 s in, a wide photo), so its start is smaller: $lo", lo < 0.95f)
+        assertTrue("pinching in zooms out: ${page.zoom}", page.zoom < 1f)
+        assertTrue("but not past the original framing", page.zoom >= lo - 1e-4f)
     }
 
     @Test fun swipeOutcome_directionsAndThresholds() {
