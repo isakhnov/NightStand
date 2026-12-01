@@ -67,3 +67,27 @@ A flat zip of `face.json` plus PNGs (no folders; `.png` and `face.json` only;
   `chronoTail`, `markRing`. Lengths are fractions of R unless they end in `Px`.
 
 At night a photo face shows the drawn lume-only face (in the night colour).
+
+### Whole watch (optional `watch` layer)
+
+A pack may show the **whole watch**, not just the dial: case, crown and pushers,
+lugs and bracelet, lying on the black display. Add to `face.json`:
+
+```json
+"watch": {"file": "watch.png", "nightFile": "watch_night.png",
+          "dialCenterPx": [477, 805], "dialRadiusPx": 404,
+          "extentLeft": 1.059, "extentRight": 1.178, "bleedVertical": true}
+```
+
+- `file` — the watch cut out (transparent background), drawn behind the dial;
+  `dialCenterPx` / `dialRadiusPx` say where its bezel is, so it lines up with `dialFile`.
+- `extentLeft` / `extentRight` — how far the watch reaches beyond the bezel centre,
+  in multiples of the bezel radius (1 = just the dial). Pages size the clock so the
+  case and crown fit and the right-hand pane keeps its room (`FaceLayout.fit`).
+- `bleedVertical` — the bracelet runs off the top and bottom of the screen (it is
+  kept above the notification strip on the Up next view).
+- `nightFile` (optional) — a grey silhouette shown at night in the night colour
+  (very faint, ~10 %), under the lume. Leave it out for lume only.
+
+Packs without `watch` are unchanged. Faces in code can do the same through
+`ClockFace.extentLeft` / `extentRight` / `bleedsVertically`.

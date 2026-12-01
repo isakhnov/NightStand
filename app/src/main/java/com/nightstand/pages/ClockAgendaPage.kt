@@ -57,13 +57,18 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
 
         val extras = clockExtras()
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
-            val r = minOf(split - pad * 2, bottom - pad) / 2
-            val cx = pad + split / 2 - pad / 2; val cy = pad / 2 + (bottom) / 2
             val face = com.nightstand.clock.faces.ClockFaces.current(context)
+            val availW = split - pad * 2
+            val fit = com.nightstand.clock.faces.FaceLayout.fit(face.extentLeft, face.extentRight, availW, bottom - pad)
+            val r = fit.r
+            val cx = pad + (availW - fit.width) / 2 + fit.cxFromLeft; val cy = pad / 2 + (bottom) / 2
+            // a bracelet must not run under the notification strip
+            c.save(); if (face.bleedsVertically && notifH > 0) c.clipRect(-w, -h, split, h - notifH)
             face.draw(c, com.nightstand.clock.faces.FaceFrame(cx, cy, r, now, p, showSecondHand, sweepSeconds,
                 resources.displayMetrics.density, com.nightstand.clock.Chronograph.elapsed(), com.nightstand.clock.Chronograph.running)) { cv ->
                 ClockOverlay.drawAnalog(context, cv, cx, cy, r * face.markRing, now, p, extras)
             }
+            c.restore()
             clockCx = cx + sx; clockCy = cy + sy; clockR = r
             drawChronoReadout(c, cx, cy, r)
         } else {

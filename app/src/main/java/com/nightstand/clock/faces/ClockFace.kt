@@ -51,6 +51,15 @@ interface ClockFace {
 
     /** Has a chronograph (seconds hand + counters) that tapping the face can run; draw it from FaceFrame.chronoMs. */
     val hasChronograph: Boolean get() = false
+    /**
+     * Horizontal room the face needs beyond its centre, in multiples of r: 1 for a
+     * plain dial; a whole watch needs more (case on the left, crown on the right).
+     * Pages size and place the clock with these ([FaceLayout]).
+     */
+    val extentLeft: Float get() = 1f
+    val extentRight: Float get() = 1f
+    /** Draws beyond the top and bottom of its box (a bracelet running off the screen). */
+    val bleedsVertically: Boolean get() = false
 
     fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?)
 
@@ -81,4 +90,15 @@ object ClockFaces {
     fun byId(c: Context, id: String?): ClockFace = all(c).firstOrNull { it.id == id } ?: StandardFace
 
     fun current(c: Context): ClockFace = byId(c, Prefs.clockFace(c))
+}
+
+/** Pure: where a face goes in a box, given its horizontal extents. */
+object FaceLayout {
+    /** Radius and centre-x for a face in [availW] × [availH] (already inside padding), left-aligned. */
+    data class Fit(val r: Float, val cxFromLeft: Float, val width: Float)
+
+    fun fit(extentLeft: Float, extentRight: Float, availW: Float, availH: Float): Fit {
+        val r = minOf(availH / 2f, availW / (extentLeft + extentRight)).coerceAtLeast(1f)
+        return Fit(r, extentLeft * r, (extentLeft + extentRight) * r)
+    }
 }

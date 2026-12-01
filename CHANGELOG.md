@@ -2,6 +2,7 @@
 
 ## Unreleased
 - **Tap the face to time (chronograph):** on faces with a chronograph (Moonphase chrono, photo faces) tap the clock by day to start — the centre chronograph hand sweeps from 12 at 8 beats a second and the 3 o'clock counter runs — tap again to stop (read the tachymeter at the red tip; a small readout shows the elapsed time and, for 7.2–60 s, "≈ N /h"), tap a third time to reset. Chronograph taps don't brighten or unlock; taps elsewhere and at night work as before. Look → Clock → "Tap the face to time" (on by default, shown for faces that have a chronograph).
+- **Whole-watch photo faces:** a face pack can carry the whole watch — case, crown and pushers, lugs and bracelet — around the dial, lying on the black display with the bracelet running off the top and bottom. Pages make room for the case and crown so the right pane keeps its space; on Up next the bracelet stops above the notification strip. At night: the lume, optionally over a very faint silhouette of the watch in the night colour. Optional `watch` block in face.json (docs/clock-faces.md); existing packs are unchanged.
 
 ## v1.4.1
 - **Clock faces (plugins):** the analog clock is drawn by a face with its own day and night looks (Look → Clock → Face). How to add one: docs/clock-faces.md.
