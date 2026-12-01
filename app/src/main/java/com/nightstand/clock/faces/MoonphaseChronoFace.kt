@@ -40,6 +40,7 @@ object MoonphaseChronoFace : ClockFace {
     override val subtitle = "Black dial, tachymeter bezel, live moon at 6, date and small seconds at 9"
     /** Alarm/timer marks sit on the dial's outer minute track, inside the flange. */
     override val markRing get() = DIAL
+    override val hasChronograph get() = true
 
     private const val BEZEL_IN = 0.855f
     private const val FLANGE_IN = 0.83f
@@ -93,11 +94,11 @@ object MoonphaseChronoFace : ClockFace {
         minuteTrack(c, cx, cy, r)
         indexes(c, cx, cy, r, night = false, lume = LUME)
         moonWindow(c, cx, cy, r, f.time)
-        chronoCounter(c, cx + r * SUB_D, cy, r)
+        chronoCounter(c, cx + r * SUB_D, cy, r, f.chronoMs)
         dateAndSeconds(c, cx - r * SUB_D, cy, r, f)
         overlay?.invoke(c)
         mainHands(c, cx, cy, r, f.time, night = false, lume = LUME)
-        chronoSeconds(c, cx, cy, r)
+        chronoSeconds(c, cx, cy, r, com.nightstand.clock.Chronograph.secondsDeg(f.chronoMs))
     }
 
     // --- night: only the lume glows ------------------------------------------------
@@ -230,7 +231,7 @@ object MoonphaseChronoFace : ClockFace {
     }
 
     /** 3 o'clock: chronograph 12-hour / 60-minute counter, both hands at rest. */
-    private fun chronoCounter(c: Canvas, x: Float, y: Float, r: Float) {
+    private fun chronoCounter(c: Canvas, x: Float, y: Float, r: Float, ms: Long = 0) {
         subdialBase(c, x, y, r)
         val sr = r * SUB_R
         for (i in 0 until 60) {
@@ -244,8 +245,8 @@ object MoonphaseChronoFace : ClockFace {
             val a = Math.toRadians(deg.toDouble())
             c.drawText(v.toString(), x + (sin(a) * sr * 0.74f).toFloat(), y - (cos(a) * sr * 0.74f).toFloat() + text.textSize * 0.36f, text)
         }
-        lance(c, x, y, 0f, sr * 0.5f, r * 0.026f, r)    // hours (broad)
-        lance(c, x, y, 0f, sr * 0.86f, r * 0.016f, r)   // minutes
+        lance(c, x, y, com.nightstand.clock.Chronograph.hoursDeg(ms), sr * 0.5f, r * 0.026f, r)    // hours (broad)
+        lance(c, x, y, com.nightstand.clock.Chronograph.minutesDeg(ms), sr * 0.86f, r * 0.016f, r) // minutes
         hub(c, x, y, r * 0.02f)
     }
 
@@ -396,8 +397,9 @@ object MoonphaseChronoFace : ClockFace {
         c.restore()
     }
 
-    /** Chronograph seconds at rest at 12: thin, hollow lozenge before a red tip, short tail. */
-    private fun chronoSeconds(c: Canvas, cx: Float, cy: Float, r: Float) {
+    /** Chronograph seconds (at rest at 12): thin, hollow lozenge before a red tip, short tail. */
+    private fun chronoSeconds(c: Canvas, cx: Float, cy: Float, r: Float, deg: Float = 0f) {
+        c.save(); c.rotate(deg, cx, cy)
         line.color = SILVER; line.strokeWidth = r * 0.0065f
         c.drawLine(cx, cy + r * 0.17f, cx, cy - r * 0.6f, line)
         path.reset() // hollow lozenge
@@ -406,6 +408,7 @@ object MoonphaseChronoFace : ClockFace {
         line.strokeWidth = r * 0.005f; c.drawPath(path, line)
         line.color = RED; line.strokeWidth = r * 0.0065f
         c.drawLine(cx, cy - r * 0.665f, cx, cy - r * 0.715f, line)
+        c.restore()
         fill.color = SILVER; c.drawCircle(cx, cy, r * 0.03f, fill)
         fill.color = 0xFF6E737A.toInt(); c.drawCircle(cx, cy, r * 0.011f, fill)
     }

@@ -43,6 +43,7 @@ class NowPlayingPage(context: Context, data: DisplayData) : ClockSplitPage(conte
     override fun onHidden() = player.stop()
 
     override fun onTapAt(x: Float, y: Float): Boolean {
+        if (chronoTap(x, y)) return true
         when {
             player.hasSession && prevHit.contains(x, y) -> player.previous()
             player.hasSession && playHit.contains(x, y) -> player.playPause()

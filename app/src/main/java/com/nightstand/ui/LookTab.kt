@@ -121,6 +121,13 @@ fun LookTab(s: SettingsScope) {
                         faceId = "standard"; Prefs.setClockFace(c, faceId); faceVersion++; version++; importMsg = "Face pack removed"
                     }) { Text("Remove this pack") }
                 }
+                if (faces.firstOrNull { it.id == faceId }?.hasChronograph == true) {
+                    var chronoTap by remember { mutableStateOf(Prefs.chronoTap(c)) }
+                    SettingRow("Tap the face to time (chronograph)",
+                        "By day: tap the clock to start, tap to stop (read the tachymeter at the red tip), tap again to reset") {
+                        Switch(chronoTap, { chronoTap = it; Prefs.setChronoTap(c, it) }, enabled = analog)
+                    }
+                }
                 SettingRow("Second hand", "Analog only") {
                     Switch(seconds, { seconds = it; Prefs.setSecondHand(c, it); version++ }, enabled = analog)
                 }

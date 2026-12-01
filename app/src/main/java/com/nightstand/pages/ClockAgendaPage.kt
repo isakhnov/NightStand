@@ -32,9 +32,9 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
     companion object { const val ID = "clock_agenda" }
     override val pageId = ID
     override val needsSeconds get() =
-        (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand) || timerTicking
+        (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand) || timerTicking || chronoTicking
     override val sweepSeconds get() =
-        Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand && Prefs.sweepSeconds(context)
+        (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand && Prefs.sweepSeconds(context)) || chronoTicking
 
     private val clockPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.heavy }
     private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.semibold }
@@ -61,10 +61,13 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
             val cx = pad + split / 2 - pad / 2; val cy = pad / 2 + (bottom) / 2
             val face = com.nightstand.clock.faces.ClockFaces.current(context)
             face.draw(c, com.nightstand.clock.faces.FaceFrame(cx, cy, r, now, p, showSecondHand, sweepSeconds,
-                resources.displayMetrics.density)) { cv ->
+                resources.displayMetrics.density, com.nightstand.clock.Chronograph.elapsed(), com.nightstand.clock.Chronograph.running)) { cv ->
                 ClockOverlay.drawAnalog(context, cv, cx, cy, r * face.markRing, now, p, extras)
             }
+            clockCx = cx + sx; clockCy = cy + sy; clockR = r
+            drawChronoReadout(c, cx, cy, r)
         } else {
+            clockR = 0f
             drawDigital(c, now, pad, pad, split - pad, bottom, extras)
         }
         if (ClockOverlay.bigCountdownActive(context, extras.timer, p.night, extras.now)) {

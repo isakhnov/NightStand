@@ -154,6 +154,7 @@ class NightstandActivity : Activity(), SensorEventListener {
         StandByState.nudgeListeners += onNudge
         Prefs.darkness(this).let { nightCtl.enterLux = it.enterLux; nightCtl.exitLux = it.exitLux }
         // 1 sample/s, batched 2 s: night mode reacts over seconds anyway (8 s hold).
+        com.nightstand.clock.Chronograph.listener = { restartSecondTick() }
         firstLux = true // decide afresh each time the screen comes back
         lightSensor?.let { sensors.registerListener(this, it, 1_000_000, 2_000_000) }
         data.showNotifContent = Prefs.showContent(this)
@@ -171,6 +172,7 @@ class NightstandActivity : Activity(), SensorEventListener {
         StandByState.nudgeListeners -= onNudge
         sensors.unregisterListener(this)
         main.removeCallbacks(zeroLuxCheck)
+        com.nightstand.clock.Chronograph.listener = null
         main.removeCallbacks(secondTick)
         container.current?.onHidden()
         super.onStop()

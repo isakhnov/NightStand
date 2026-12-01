@@ -21,9 +21,9 @@ import java.util.Locale
  */
 abstract class ClockSplitPage(context: Context, data: DisplayData) : Page(context, data) {
     override val needsSeconds get() =
-        (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand) || timerTicking
+        (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand) || timerTicking || chronoTicking
     override val sweepSeconds get() =
-        Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand && Prefs.sweepSeconds(context)
+        (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG && showSecondHand && Prefs.sweepSeconds(context)) || chronoTicking
 
     /** Most of the width the clock may take; it is normally height-limited. */
     protected open val maxClockFraction = 0.46f
@@ -55,11 +55,14 @@ abstract class ClockSplitPage(context: Context, data: DisplayData) : Page(contex
             val r = minOf(h / 2 - pad, w * maxClockFraction / 2 - pad)
             val face = com.nightstand.clock.faces.ClockFaces.current(context)
             face.draw(c, com.nightstand.clock.faces.FaceFrame(pad + r, h / 2, r, now, p, showSecondHand, sweepSeconds,
-                resources.displayMetrics.density)) { cv ->
+                resources.displayMetrics.density, com.nightstand.clock.Chronograph.elapsed(), com.nightstand.clock.Chronograph.running)) { cv ->
                 ClockOverlay.drawAnalog(context, cv, pad + r, h / 2, r * face.markRing, now, p, extras)
             }
+            clockCx = pad + r + sx; clockCy = h / 2 + sy; clockR = r
+            drawChronoReadout(c, pad + r, h / 2, r)
             clockRight = pad + 2 * r
         } else {
+            clockR = 0f
             val is24 = DateFormat.is24HourFormat(context)
             val time = DateFormat.format(if (is24) "HH:mm" else "h:mm", now).toString()
             digit.color = p.primary

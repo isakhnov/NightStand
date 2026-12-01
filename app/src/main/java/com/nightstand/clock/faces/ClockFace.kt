@@ -21,6 +21,9 @@ class FaceFrame(
     /** Sweep (8 beats/s) rather than tick. */
     val sweep: Boolean,
     val density: Float,
+    /** Chronograph elapsed time (0 = at rest at 12) and whether it's running. */
+    val chronoMs: Long = 0,
+    val chronoRunning: Boolean = false,
 ) {
     val night get() = palette.night
 }
@@ -45,6 +48,9 @@ interface ClockFace {
 
     /** Where alarm/timer marks sit, as a fraction of r (1 = the outer tick ring). */
     val markRing: Float get() = 1f
+
+    /** Has a chronograph (seconds hand + counters) that tapping the face can run; draw it from FaceFrame.chronoMs. */
+    val hasChronograph: Boolean get() = false
 
     fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?)
 

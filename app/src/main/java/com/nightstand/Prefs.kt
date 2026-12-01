@@ -180,4 +180,8 @@ object Prefs {
     /** Analog clock face plugin id (see clock/faces). */
     fun clockFace(c: Context): String = sp(c).getString("clockFace", "standard") ?: "standard"
     fun setClockFace(c: Context, id: String) = sp(c).edit().putString("clockFace", id).apply()
+
+    /** Tap the clock face (on faces with a chronograph) to start / stop / reset it. */
+    fun chronoTap(c: Context) = sp(c).getBoolean("chronoTap", true)
+    fun setChronoTap(c: Context, v: Boolean) = sp(c).edit().putBoolean("chronoTap", v).apply()
 }

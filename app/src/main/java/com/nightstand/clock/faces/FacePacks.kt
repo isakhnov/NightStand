@@ -115,6 +115,7 @@ class PhotoFace private constructor(
     private val tailLen: Float, private val tailW: Float,
 ) : ClockFace {
     override val id get() = ID_PREFIX + packId
+    override val hasChronograph get() = "chrono" in hands
 
     class Hand(val bmp: Bitmap, val shadow: Bitmap, val shadowOff: IntArray, val px: Float, val py: Float, val lenPx: Float, val lenR: Float)
     class Cap(val bmp: Bitmap, val rPx: Float, val rR: Float)
@@ -145,17 +146,21 @@ class PhotoFace private constructor(
             AnalogClock.secondDegrees(f.time.get(Calendar.SECOND), f.time.get(Calendar.MILLISECOND), f.sweep), f.r)
         cap(c, capSub, dx, dy, f.r)
         val kx = f.cx + counter[0] * f.r; val ky = f.cy + counter[1] * f.r
-        hand(c, "ctr_hour", kx, ky, 0f, f.r); hand(c, "ctr_min", kx, ky, 0f, f.r)
+        hand(c, "ctr_hour", kx, ky, com.nightstand.clock.Chronograph.hoursDeg(f.chronoMs), f.r)
+        hand(c, "ctr_min", kx, ky, com.nightstand.clock.Chronograph.minutesDeg(f.chronoMs), f.r)
         cap(c, capSub, kx, ky, f.r)
         overlay?.invoke(c)
         // centre: hour, minute, chronograph seconds at rest (tail drawn, hand from the photo)
         val min = f.time.get(Calendar.MINUTE) + f.time.get(Calendar.SECOND) / 60f
         hand(c, "hour", f.cx, f.cy, (f.time.get(Calendar.HOUR) + min / 60f) * 30f, f.r)
         hand(c, "minute", f.cx, f.cy, min * 6f, f.r)
+        val chronoDeg = com.nightstand.clock.Chronograph.secondsDeg(f.chronoMs)
         fill.color = 0xFFCDD1D6.toInt()
+        c.save(); c.rotate(chronoDeg, f.cx, f.cy)
         rect.set(f.cx - tailW * f.r / 2, f.cy, f.cx + tailW * f.r / 2, f.cy + tailLen * f.r)
         c.drawRoundRect(rect, tailW * f.r / 2, tailW * f.r / 2, fill)
-        hand(c, "chrono", f.cx, f.cy, 0f, f.r)
+        c.restore()
+        hand(c, "chrono", f.cx, f.cy, chronoDeg, f.r)
         cap(c, capCenter, f.cx, f.cy, f.r)
     }
 

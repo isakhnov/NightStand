@@ -34,6 +34,12 @@ The analog clock is drawn by a **clock-face plugin**. Nightstand ships the
   1/`AnalogClock.BEATS` s steps (`AnalogClock.secondDegrees`). The face may be
   redrawn 8× a second, so pre-build `Path`s and `Paint`s; don't allocate per frame.
 - Burn-in shift is applied by the page; don't move the face yourself.
+- **Chronograph:** set `hasChronograph = true` if the face has one, and draw the
+  chronograph seconds hand and counters from `f.chronoMs` (0 = at rest at 12) using
+  `Chronograph.secondsDeg / minutesDeg / hoursDeg`. Nightstand then lets the user
+  tap the face (by day) to start / stop / reset it, redraws at the beat rate while
+  it runs, and shows the elapsed-time / tachymeter readout itself. Photo faces get
+  this automatically when the pack has a `chrono` hand.
 - Don't draw third-party logos or brand names (the repository is public).
 
 ## Photo faces (face packs)

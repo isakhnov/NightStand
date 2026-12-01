@@ -46,7 +46,63 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
     open fun onHidden() {}
     open fun onTick() = invalidate()
     /** A tap at (x, y). Return true if the page handled it (a button). */
-    open fun onTapAt(x: Float, y: Float): Boolean = false
+    open fun onTapAt(x: Float, y: Float): Boolean = chronoTap(x, y)
+
+    // --- chronograph on the analog face --------------------------------------------
+
+    /** Where the analog clock was last drawn, in view coordinates (r = 0: none). */
+    protected var clockCx = 0f; protected var clockCy = 0f; protected var clockR = 0f
+
+    /** The face in use, if the analog clock shows and it has a chronograph. */
+    protected val chronoFace: com.nightstand.clock.faces.ClockFace?
+        get() = com.nightstand.clock.faces.ClockFaces.current(context).takeIf {
+            it.hasChronograph && com.nightstand.Prefs.clockStyle(context) == com.nightstand.Prefs.ClockStyle.ANALOG
+        }
+
+    /** Chronograph running on a face that shows it: redraw at the beat rate. */
+    protected val chronoTicking get() = com.nightstand.clock.Chronograph.running && chronoFace != null
+
+    /**
+     * Tap inside the clock circle on a chronograph face, by day: start → stop →
+     * reset. Consumes the tap (so it doesn't also brighten or count toward a
+     * double-tap unlock). At night taps keep their usual meaning.
+     */
+    protected fun chronoTap(x: Float, y: Float): Boolean {
+        if (clockR <= 0f || palette.night || !com.nightstand.Prefs.chronoTap(context) || chronoFace == null) return false
+        val dx = x - clockCx; val dy = y - clockCy
+        if (dx * dx + dy * dy > clockR * clockR) return false
+        val mode = com.nightstand.clock.Chronograph.tap()
+        performHapticFeedback(if (mode == com.nightstand.clock.ChronoState.Mode.RUNNING)
+            android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.CLOCK_TICK)
+        invalidate()
+        return true
+    }
+
+    private val chronoText = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = com.nightstand.Fonts.semibold; textAlign = android.graphics.Paint.Align.CENTER
+    }
+    private val chronoPill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val chronoRect = android.graphics.RectF()
+
+    /**
+     * A small pill at the bottom of the clock while the chronograph is in use:
+     * elapsed time, and once stopped within the scale (7.2–60 s) the tachymeter
+     * reading. Drawn in the burn-in-shifted canvas, centred under the clock.
+     */
+    protected fun drawChronoReadout(c: android.graphics.Canvas, cx: Float, cy: Float, r: Float) {
+        if (!com.nightstand.clock.Chronograph.active || chronoFace == null || palette.night) return
+        val ms = com.nightstand.clock.Chronograph.elapsed()
+        val tachy = if (!com.nightstand.clock.Chronograph.running) com.nightstand.clock.Chronograph.tachymeter(ms) else null
+        val s = com.nightstand.clock.Chronograph.label(ms) + (tachy?.let { "  ·  ≈ $it /h" } ?: "")
+        chronoText.textSize = r * 0.07f
+        chronoText.color = if (palette.night) palette.primary else 0xFFF2F2F5.toInt()
+        val w = chronoText.measureText(s) + r * 0.08f; val h = r * 0.11f
+        val y = cy + r * 0.9f
+        chronoRect.set(cx - w / 2, y - h / 2, cx + w / 2, y + h / 2)
+        chronoPill.color = 0xB3000000.toInt()
+        c.drawRoundRect(chronoRect, h / 2, h / 2, chronoPill)
+        c.drawText(s, cx, y - (chronoText.ascent() + chronoText.descent()) / 2, chronoText)
+    }
     /** Data in [data] changed (events, notifications, battery). */
     open fun onDataChanged() = invalidate()
 

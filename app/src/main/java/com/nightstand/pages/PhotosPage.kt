@@ -254,6 +254,7 @@ class PhotosPage(context: Context, data: DisplayData) : ClockSplitPage(context, 
     }
 
     override fun onTapAt(x: Float, y: Float): Boolean {
+        if (chronoTap(x, y)) return true
         val lx = x - shiftX; val ly = y - shiftY
         val now = SystemClock.uptimeMillis()
         if (heartVisible() && heartRect.contains(lx, ly)) { toggleLike(); return true }
