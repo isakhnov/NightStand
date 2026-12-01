@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.6 — face plugins: styles, twilight, simpler settings
 - **Twilight at night, in real colours:** a plugin can carry a `twilight` look — the whole watch at dusk in blue light with the lume glowing green, soft glow on the hands — shown at night for the *Watch · twilight* style (the owner's choice over the night red for this style). The live moon is dimmed; plugins without it keep the faint red silhouette.
 - **Faces, simplified:** Look → Clock shows one **Face** row (opens the Faces page), a **Style** selector when the face offers more than one (face only / watch / twilight), and "Tap the face to time" only for faces with a chronograph. The **Faces** page lists the faces on this phone — Standard is built in and can't be removed; installed faces can be used, updated or removed — and the ones available in your face catalog, to install. "Install from a file…" moved there.
 - **Face plugins with styles and capabilities:** a face pack can offer several styles — *face only*, *watch* (the whole watch, lume-only at night) and *watch · twilight* (the whole watch, its case faintly visible at night) — and declares capabilities (chronograph/tachymeter, moonphase, date). Tap-to-time follows the chronograph capability. One Speedmaster Moonphase plugin now offers all three styles.
