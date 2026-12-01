@@ -112,7 +112,7 @@ fun LookTab(s: SettingsScope) {
                     SettingRow("Style", when (style) {
                         com.nightstand.clock.faces.FaceStyle.FACE -> "Just the dial"
                         com.nightstand.clock.faces.FaceStyle.WATCH -> "The whole watch by day, lume only at night"
-                        com.nightstand.clock.faces.FaceStyle.TWILIGHT -> "The whole watch, its case faintly visible at night"
+                        com.nightstand.clock.faces.FaceStyle.TWILIGHT -> "The whole watch at dusk, lume glowing, day and night"
                     }, Modifier.padding(top = 6.dp))
                     val offered = styles.filter { it in base.styles }
                     Segmented(offered.map { it.label.substringBefore(" ·").let { l -> if (it == com.nightstand.clock.faces.FaceStyle.TWILIGHT) "Twilight" else l } },

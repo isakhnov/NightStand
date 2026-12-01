@@ -52,7 +52,7 @@ Screenshots: [`docs/settings-app/`](docs/settings-app/).
 renders every view, day and night, analog and digital, to `app/build/previews/`;
 `SettingsPreviewTest` does the same for each settings tab.
 
-> Status: **v1.6** — in nightly use on a Galaxy S26 Ultra (One UI 9 / Android 17).
+> Status: **v1.6.1** — in nightly use on a Galaxy S26 Ultra (One UI 9 / Android 17).
 > Release APK ~2.9 MB (arm64). Changes per version: [CHANGELOG.md](CHANGELOG.md).
 > **Smart photos:** turn on in Views → Photos ⚙ → Smart selection. The 13 MB image
 > model isn't in the APK: the app downloads it from the GitHub release

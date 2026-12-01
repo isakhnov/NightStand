@@ -183,6 +183,8 @@ class PhotoFace private constructor(
     }
 
     override fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
+        // Twilight is a chosen look, not a time of day: shown whenever the style is selected.
+        if (style == FaceStyle.TWILIGHT && twilight != null && watch != null) { drawTwilight(c, f, overlay, twilight); return }
         if (showWatch) drawWatch(c, f, watch!!.bmp, bmpPaint)
         val s = f.r / dialR                        // screen px per dial px
         // dial
@@ -238,7 +240,7 @@ class PhotoFace private constructor(
     private val moonDimPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /**
-     * The twilight night look (owner's choice, in real colours rather than the night red):
+     * The twilight look (the owner's chosen style, by day and by night, in real colours):
      * the whole watch at dusk, the live moon dimmed, the hands in dusk light with their lume
      * glowing softly.
      */
