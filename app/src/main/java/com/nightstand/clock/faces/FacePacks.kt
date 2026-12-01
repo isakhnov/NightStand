@@ -43,6 +43,12 @@ object FacePacks {
 
     private fun root(c: Context) = File(c.filesDir, DIR)
 
+    /** Installed pack folders (one per face). */
+    fun installedDirs(c: Context): List<File> = root(c).listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList()
+
+    /** The folder of an installed face ("pack:<id>"). */
+    fun dir(c: Context, faceId: String) = File(root(c), faceId.removePrefix(PhotoFace.ID_PREFIX))
+
     /** Installed photo faces: loaded once (the clock asks 8×/s), reloaded after import/remove. */
     fun installed(c: Context): List<PhotoFace> = cache ?: synchronized(this) {
         cache ?: (root(c).listFiles { f -> f.isDirectory }?.sortedBy { it.name } ?: emptyList())

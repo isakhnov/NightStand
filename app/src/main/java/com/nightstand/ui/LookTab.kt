@@ -64,6 +64,8 @@ fun rememberLux(): Float? {
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun LookTab(s: SettingsScope) {
+    var galleryOpen by remember { mutableStateOf(false) }
+    if (galleryOpen) { FaceGalleryScreen(onBack = { galleryOpen = false }); return }
     val c = LocalContext.current
     var version by remember { mutableIntStateOf(0) }
     var night by remember { mutableStateOf(true) }
@@ -112,9 +114,19 @@ fun LookTab(s: SettingsScope) {
                         }, label = { Text(f.title) }, enabled = analog)
                     }
                 }
+                // Face gallery: faces from the owner's repository, no files or links
+                val newFaces = remember(faceVersion) { runCatching { com.nightstand.clock.faces.gallery.FaceGallery(c).newCount() }.getOrDefault(0) }
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp).clip(RoundedCornerShape(14.dp)).background(Surface2)
+                    .clickable { galleryOpen = true }.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("Face gallery", fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (newFaces > 0) Text("$newFaces new", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.Black,
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(Accent).padding(horizontal = 10.dp, vertical = 3.dp))
+                    Text("  ›", fontSize = 22.sp, color = Muted)
+                }
                 Row {
                     androidx.compose.material3.TextButton({ importer.launch(arrayOf("application/zip", "application/octet-stream")) }) {
-                        Text("Import face pack (.zip)…")
+                        Text("Import from a file…")
                     }
                     if (faceId.startsWith(com.nightstand.clock.faces.PhotoFace.ID_PREFIX)) androidx.compose.material3.TextButton({
                         com.nightstand.clock.faces.FacePacks.remove(c, faceId)

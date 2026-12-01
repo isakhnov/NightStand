@@ -91,3 +91,22 @@ lugs and bracelet, lying on the black display. Add to `face.json`:
 
 Packs without `watch` are unchanged. Faces in code can do the same through
 `ClockFace.extentLeft` / `extentRight` / `bleedsVertically`.
+
+## Face gallery (catalogs)
+
+Look → Clock → **Face gallery** lists packs from every repository the owner's
+"Nightstand Faces" GitHub App is installed on (read-only *Contents*, device flow,
+non-expiring user tokens; its client ID is `GitHubApp.CLIENT_ID`). A repository
+takes part by having a `catalog.json` at its root:
+
+```json
+{"kind": "nightstand-facepacks", "format": 1, "packs": [
+  {"id": "photo_moonphase", "title": "…", "subtitle": "…", "version": 2,
+   "zip": "facepacks/x-facepack.zip", "bytes": 1643549, "sha256": "…",
+   "preview": "facepacks/x/preview.png"}]}
+```
+
+`id` must equal the pack's `face.json` id. The app downloads `zip` and `preview`
+through the GitHub contents API, rejects a zip whose size or SHA-256 differs, and
+shows *Update* when `version` goes up. Installed packs record their source in
+`source.json` next to the pack.
