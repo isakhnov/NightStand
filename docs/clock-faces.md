@@ -1,5 +1,10 @@
 # Clock faces (plugins)
 
+**Day and night.** There are two modes, set by the light sensor. By day the selected
+face is drawn in its chosen style (face / day watch / twilight watch); at night every
+face shows the same night clock — the Standard face in the night colour
+(`ClockFaces.forMode`). A face's own `drawNight` is therefore not used by the pages.
+
 The analog clock is drawn by a **clock-face plugin**. Nightstand ships the
 *Standard* face; others can be added without touching the pages.
 

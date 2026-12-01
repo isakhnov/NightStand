@@ -183,7 +183,7 @@ class PhotoFace private constructor(
     }
 
     override fun drawDay(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
-        // Twilight is a chosen look, not a time of day: shown whenever the style is selected.
+        // Twilight is a chosen style (by day); night is the same for every face.
         if (style == FaceStyle.TWILIGHT && twilight != null && watch != null) { drawTwilight(c, f, overlay, twilight); return }
         if (showWatch) drawWatch(c, f, watch!!.bmp, bmpPaint)
         val s = f.r / dialR                        // screen px per dial px
@@ -219,20 +219,8 @@ class PhotoFace private constructor(
         cap(c, capCenter, f.cx, f.cy, f.r)
     }
 
-    /**
-     * Night: the watch in the dark — the lume only, in the night colour. TWILIGHT also
-     * shows the whole watch's faint silhouette (case and bracelet catching a little light).
-     */
-    override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) {
-        if (style == FaceStyle.TWILIGHT && twilight != null && watch != null) { drawTwilight(c, f, overlay, twilight); return }
-        watch?.night?.takeIf { style == FaceStyle.TWILIGHT }?.let { n ->
-            nightPaint.color = f.palette.red      // alpha-only bitmap: painted in the night colour
-            drawWatch(c, f, n, nightPaint)
-            // the dial itself is black in the dark: cover the silhouette inside the bezel
-            fill.color = 0xFF000000.toInt(); c.drawCircle(f.cx, f.cy, f.r * 0.86f, fill)
-        }
-        MoonphaseChronoFace.drawNight(c, f, overlay)
-    }
+    /** Night is the same for every face: the Standard face in the night colour (pages use ClockFaces.forMode). */
+    override fun drawNight(c: Canvas, f: FaceFrame, overlay: ((Canvas) -> Unit)?) = StandardFace.drawNight(c, f, overlay)
 
     private val duskPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         colorFilter = android.graphics.LightingColorFilter(0x4A5670, 0x000000)   // polished steel at dusk
@@ -240,7 +228,7 @@ class PhotoFace private constructor(
     private val moonDimPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     /**
-     * The twilight look (the owner's chosen style, by day and by night, in real colours):
+     * The twilight style (by day, in real colours):
      * the whole watch at dusk, the live moon dimmed, the hands in dusk light with their lume
      * glowing softly.
      */

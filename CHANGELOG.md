@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.6.2
+- **Two modes, day and night:** at night every face shows the same night clock — the Standard face in red — whatever face or style is selected. **Style** (Face / Day watch / Twilight watch) applies by day. (1.6.1 let a face draw its own night look, so Twilight replaced the red night clock.)
+
 ## v1.6.1
 - **Twilight is a look you choose, not a night mode:** with Style → Twilight the watch is shown at dusk (blue steel, glowing lume) all the time, by day and by night — it no longer waits for the light sensor.
 

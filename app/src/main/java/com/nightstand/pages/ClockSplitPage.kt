@@ -52,7 +52,7 @@ abstract class ClockSplitPage(context: Context, data: DisplayData) : Page(contex
         val extras = clockExtras()
 
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
-            val face = com.nightstand.clock.faces.ClockFaces.current(context)
+            val face = com.nightstand.clock.faces.ClockFaces.forMode(context, p.night)
             // a plain dial: r = min(h/2 − pad, (w·frac − 2·pad)/2), as before; a whole watch
             // takes its case and crown into account, so the right pane keeps its room
             val fit = com.nightstand.clock.faces.FaceLayout.fit(face.extentLeft, face.extentRight,

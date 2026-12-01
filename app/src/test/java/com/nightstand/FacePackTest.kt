@@ -181,8 +181,11 @@ class FacePackTest {
             face.styled(st).draw(Canvas(b), FaceFrame(200f, 250f, 100f, Calendar.getInstance(), Palette.night(), true, true, 2f), null)
             return b.getPixel(200, 70)                                  // on the case/bracelet, outside the dial
         }
+        // night is the same for every face and style: the Standard night clock (nothing outside the dial)
         assertEquals(Color.BLACK, nightPixel(FaceStyle.WATCH))
-        assertTrue("twilight silhouette", Color.red(nightPixel(FaceStyle.TWILIGHT)) > 0)
+        assertEquals(Color.BLACK, nightPixel(FaceStyle.TWILIGHT))
+        assertTrue("pages draw the Standard face at night", ClockFaces.forMode(c, night = true) === com.nightstand.clock.faces.StandardFace)
+        assertTrue("and the chosen face by day", ClockFaces.forMode(c, night = false).id == face.id)
         // unknown style for this face: itself
         val plain = ClockFaces.byId(c, FacePacks.import(c, zip(goodPack())))
         assertEquals(setOf(FaceStyle.FACE), plain.styles)
@@ -285,10 +288,10 @@ class FacePackTest {
             return b.getPixel(200, 30)                                             // the bracelet, above the dial
         }
         fun nightPixel(st: com.nightstand.clock.faces.FaceStyle) = pixel(st)
-        val tw = nightPixel(com.nightstand.clock.faces.FaceStyle.TWILIGHT)
-        assertTrue("twilight shows the dusk watch (blue)", Color.blue(tw) > Color.red(tw) && Color.blue(tw) > 40)
         val twDay = pixel(com.nightstand.clock.faces.FaceStyle.TWILIGHT, night = false)
-        assertEquals("twilight is a chosen look: the same by day", tw, twDay)
+        assertTrue("twilight (by day) shows the dusk watch (blue)", Color.blue(twDay) > Color.red(twDay) && Color.blue(twDay) > 40)
+        val n = nightPixel(com.nightstand.clock.faces.FaceStyle.TWILIGHT)
+        assertTrue("at night every face is the red Standard clock: nothing outside the dial", Color.blue(n) == 0 && Color.green(n) == 0)
         assertTrue("watch by day is the day watch (grey)", Color.red(pixel(com.nightstand.clock.faces.FaceStyle.WATCH, night = false)) > 100)
         assertEquals("watch style stays dark at night", Color.BLACK or 0, nightPixel(com.nightstand.clock.faces.FaceStyle.WATCH) or Color.BLACK)
     }

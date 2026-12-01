@@ -111,11 +111,11 @@ fun LookTab(s: SettingsScope) {
                     var style by remember(base.id) { mutableStateOf(Prefs.faceStyle(c, base.id, base.styles)) }
                     SettingRow("Style", when (style) {
                         com.nightstand.clock.faces.FaceStyle.FACE -> "Just the dial"
-                        com.nightstand.clock.faces.FaceStyle.WATCH -> "The whole watch by day, lume only at night"
-                        com.nightstand.clock.faces.FaceStyle.TWILIGHT -> "The whole watch at dusk, lume glowing, day and night"
-                    }, Modifier.padding(top = 6.dp))
+                        com.nightstand.clock.faces.FaceStyle.WATCH -> "The whole watch in daylight"
+                        com.nightstand.clock.faces.FaceStyle.TWILIGHT -> "The whole watch at dusk, lume glowing"
+                    } + "\nAt night every face shows the red night clock", Modifier.padding(top = 6.dp))
                     val offered = styles.filter { it in base.styles }
-                    Segmented(offered.map { it.label.substringBefore(" ·").let { l -> if (it == com.nightstand.clock.faces.FaceStyle.TWILIGHT) "Twilight" else l } },
+                    Segmented(offered.map { it.label },
                         offered.indexOf(style).coerceAtLeast(0), { i ->
                             style = offered[i]; Prefs.setFaceStyle(c, base.id, style); version++
                         })

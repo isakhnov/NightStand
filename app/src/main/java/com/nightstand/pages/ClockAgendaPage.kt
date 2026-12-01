@@ -57,7 +57,7 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
 
         val extras = clockExtras()
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
-            val face = com.nightstand.clock.faces.ClockFaces.current(context)
+            val face = com.nightstand.clock.faces.ClockFaces.forMode(context, p.night)
             val availW = split - pad * 2
             val fit = com.nightstand.clock.faces.FaceLayout.fit(face.extentLeft, face.extentRight, availW, bottom - pad)
             val r = fit.r

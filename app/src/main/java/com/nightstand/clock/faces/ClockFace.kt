@@ -43,9 +43,9 @@ class FaceFrame(
  */
 /** How a face plugin can be shown (a plugin offers one or more; Look → Clock picks one). */
 enum class FaceStyle(val label: String) {
-    FACE("Face only"),            // just the dial
-    WATCH("Watch"),               // the whole watch: case, crown, bracelet
-    TWILIGHT("Watch · twilight"), // the whole watch, with its case faintly visible at night
+    FACE("Face"),                 // just the dial
+    WATCH("Day watch"),           // the whole watch: case, crown, bracelet, in daylight
+    TWILIGHT("Twilight watch"),   // the whole watch at dusk, lume glowing
 }
 
 /** What a face can do; the app enables features from these (e.g. tap to time needs CHRONOGRAPH). */
@@ -115,8 +115,15 @@ object ClockFaces {
 
     fun byId(c: Context, id: String?): ClockFace = all(c).firstOrNull { it.id == id } ?: StandardFace
 
-    /** The selected face, in the style chosen for it (Look → Clock). */
+    /** The selected face, in the style chosen for it (Look → Clock). Day mode only — see [forMode]. */
     fun current(c: Context): ClockFace = byId(c, Prefs.clockFace(c)).let { f -> f.styled(Prefs.faceStyle(c, f.id, f.styles)) }
+
+    /**
+     * The face to draw now. There are two modes, day and night (light sensor): by day the
+     * selected face in its style; at night every face shows the same night look — the
+     * Standard face in the night colour.
+     */
+    fun forMode(c: Context, night: Boolean): ClockFace = if (night) StandardFace else current(c)
 }
 
 /** Pure: where a face goes in a box, given its horizontal extents. */
