@@ -5,7 +5,7 @@ plugins {
 
 /** App version: the release tag in CI, else this default (keep it at the next release). */
 val appVersion: String = System.getenv("NIGHTSTAND_VERSION")?.removePrefix("v")
-    ?.takeIf { Regex("""\d+\.\d+(\.\d+)?""").matches(it) } ?: "1.4.1"
+    ?.takeIf { Regex("""\d+\.\d+(\.\d+)?""").matches(it) } ?: "1.5"
 
 android {
     namespace = "com.nightstand"
