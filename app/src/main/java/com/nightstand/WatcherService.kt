@@ -54,6 +54,13 @@ class WatcherService : Service(), SensorEventListener {
                 Intent.ACTION_POWER_DISCONNECTED -> powerDisconnected()
                 Intent.ACTION_SCREEN_OFF -> { log("screen off"); updateWakeLock(); maybeLaunch(policy.onScreenOff()) }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> { updateWakeLock(); refreshLocked() }
+                android.app.UiModeManager.ACTION_ENTER_CAR_MODE, android.app.UiModeManager.ACTION_EXIT_CAR_MODE -> refreshCar()
+                android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED, android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
+                    val d: android.bluetooth.BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33)
+                        i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE, android.bluetooth.BluetoothDevice::class.java)
+                        else @Suppress("DEPRECATION") i.getParcelableExtra(android.bluetooth.BluetoothDevice.EXTRA_DEVICE)
+                    d?.let { CarDetector.setConnected(it.address, i.action == android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED) }
+                }
                 android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> {
                     com.nightstand.clock.AlarmRecheck.schedule(c)
                     com.nightstand.clock.Alarms.next(c) // learns/prunes alarm patterns
@@ -79,11 +86,18 @@ class WatcherService : Service(), SensorEventListener {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED)
+            addAction(android.app.UiModeManager.ACTION_ENTER_CAR_MODE)
+            addAction(android.app.UiModeManager.ACTION_EXIT_CAR_MODE)
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_CONNECTED)
+            addAction(android.bluetooth.BluetoothDevice.ACTION_ACL_DISCONNECTED)
         }, if (Build.VERSION.SDK_INT >= 33) RECEIVER_NOT_EXPORTED else 0)
         StandByState.listener = { visible ->
             policy.onVisible(visible)
             if (visible) cancelLaunchNotification(this)
         }
+        CarDetector.onChange = { main.post { refreshCar() } }
+        CarDetector.seedConnected(this)
+        refreshCar()
         setCharging(isPluggedIn())
         refreshLocked()
         StandByState.watcherStartedAt = System.currentTimeMillis()
@@ -102,6 +116,7 @@ class WatcherService : Service(), SensorEventListener {
         main.removeCallbacks(unplugConfirm)
         unregisterReceiver(receiver)
         StandByState.listener = null
+        CarDetector.onChange = null
         stopAccel()
         super.onDestroy()
     }
@@ -152,6 +167,14 @@ class WatcherService : Service(), SensorEventListener {
         if (on) startAccel() else stopAccel()
         maybeLaunch(policy.onCharging(on))
         if (!on) StandByState.requestHide("charger unplugged")
+    }
+
+    /** Car mode or the car's Bluetooth: keep Nightstand closed (and close it if it's showing). */
+    private fun refreshCar() {
+        val why = CarDetector.reason(this)
+        if ((why != null) != policy.inCar) log(if (why != null) "in the car ($why): won't open" else "out of the car")
+        if (why != null) { policy.onInCar(true); if (policy.visible) StandByState.requestHide("in the car: $why") }
+        else maybeLaunch(policy.onInCar(false))
     }
 
     private fun refreshLocked() {

@@ -55,4 +55,11 @@ class TriggerPolicyTest {
         assertFalse(p.onScreenOff()) // power button while showing: don't relaunch
     }
 
+
+    @Test fun neverInTheCar_andShowsOnceOutOfIt() {
+        val p = ready()
+        p.onInCar(true)
+        assertFalse("charging, landscape, locked — but in the car", p.onLandscape(true))
+        assertTrue("left the car (car mode off / Bluetooth gone) on the stand", p.onInCar(false))
+    }
 }

@@ -171,6 +171,8 @@ fun HomeTab(s: SettingsScope) {
                 }
             }
 
+            InTheCar()
+
             SectionLabel("Tonight")
             SettingsCard {
                 SettingRow("Night brightness", "Also: swipe up/down on the display") {
@@ -180,5 +182,65 @@ fun HomeTab(s: SettingsScope) {
                     valueRange = Prefs.MIN_NIGHT..1f, modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+/** Settings → Home → In the car: don't open on a car charger. */
+@Composable
+private fun InTheCar() {
+    val c = LocalContext.current
+    var carMode by remember { mutableStateOf(Prefs.skipCarMode(c)) }
+    var carBt by remember { mutableStateOf(Prefs.skipCarBluetooth(c)) }
+    var cars by remember { mutableStateOf(Prefs.carDevices(c)) }
+    var perm by remember { mutableStateOf(com.nightstand.CarDetector.hasBtPermission(c)) }
+    var choose by remember { mutableStateOf(false) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        perm = ok
+        if (ok) { carBt = true; Prefs.setSkipCarBluetooth(c, true); if (cars.isEmpty()) choose = true }
+    }
+    val paired = remember(perm, choose) { com.nightstand.CarDetector.paired(c) }
+    val why = remember(carMode, carBt, cars) { com.nightstand.CarDetector.reason(c) }
+
+    SectionLabel("In the car")
+    SettingsCard {
+        SettingRow("Not in car mode", "Stays closed while Android Auto or car mode is on") {
+            Switch(carMode, { carMode = it; Prefs.setSkipCarMode(c, it) })
+        }
+        SettingRow("Not on my car's Bluetooth",
+            if (!carBt) "Stays closed while your car is connected"
+            else if (cars.isEmpty()) "Choose your car below"
+            else paired.filter { it.address in cars }.joinToString { it.name }.ifEmpty { "${cars.size} chosen" }) {
+            Switch(carBt, {
+                if (it && !perm) ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+                else {
+                    carBt = it; Prefs.setSkipCarBluetooth(c, it)
+                    if (it && cars.isEmpty()) choose = true
+                }
+            })
+        }
+        if (carBt && perm) {
+            SettingRow(if (choose) "Done" else "Choose your car…", null, Modifier.clickable { choose = !choose }) {
+                Text(if (choose) "▴" else "▾", fontSize = 20.sp, color = Muted)
+            }
+            if (choose) {
+                if (paired.isEmpty()) Text("No paired Bluetooth devices. Pair the car in Android settings first.",
+                    fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
+                paired.forEach { d ->
+                    SettingRow(d.name, if (d.looksLikeCar) "Car" else null,
+                        Modifier.clickable {
+                            cars = if (d.address in cars) cars - d.address else cars + d.address
+                            Prefs.setCarDevices(c, cars)
+                        }) {
+                        androidx.compose.material3.Checkbox(d.address in cars, { on ->
+                            cars = if (on) cars + d.address else cars - d.address
+                            Prefs.setCarDevices(c, cars)
+                        })
+                    }
+                }
+            }
+        }
+        if (why != null) Text("Now: in the car ($why), so Nightstand won't open.",
+            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
     }
 }

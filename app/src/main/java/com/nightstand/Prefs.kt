@@ -6,6 +6,14 @@ object Prefs {
     private fun sp(c: Context) = c.getSharedPreferences("nightstand", Context.MODE_PRIVATE)
 
     fun enabled(c: Context) = sp(c).getBoolean("enabled", true)
+
+    // In the car: don't open on a car charger.
+    fun skipCarMode(c: Context) = sp(c).getBoolean("skipCarMode", true)
+    fun setSkipCarMode(c: Context, v: Boolean) { sp(c).edit().putBoolean("skipCarMode", v).apply(); CarDetector.changed() }
+    fun skipCarBluetooth(c: Context) = sp(c).getBoolean("skipCarBt", false)
+    fun setSkipCarBluetooth(c: Context, v: Boolean) { sp(c).edit().putBoolean("skipCarBt", v).apply(); CarDetector.seedConnected(c); CarDetector.changed() }
+    fun carDevices(c: Context): Set<String> = sp(c).getStringSet("carDevices", emptySet())!!.toSet()
+    fun setCarDevices(c: Context, v: Set<String>) { sp(c).edit().putStringSet("carDevices", v).apply(); CarDetector.seedConnected(c); CarDetector.changed() }
     fun setEnabled(c: Context, v: Boolean) = sp(c).edit().putBoolean("enabled", v).apply()
 
     /** Show notification titles on the locked screen (iPhone hides them until Face ID). */

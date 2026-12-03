@@ -19,7 +19,15 @@ class TriggerPolicy {
         private set
     var visible = false
         private set
+    /** In the car (car mode, or the car's Bluetooth): never show. */
+    var inCar = false
+        private set
     private var armed = true
+
+    fun onInCar(value: Boolean): Boolean {
+        inCar = value
+        return shouldShow()
+    }
 
     fun onCharging(value: Boolean): Boolean {
         if (value && !charging) armed = true
@@ -54,5 +62,5 @@ class TriggerPolicy {
         armed = false
     }
 
-    fun shouldShow(): Boolean = charging && landscape && locked && armed && !visible
+    fun shouldShow(): Boolean = charging && landscape && locked && armed && !visible && !inCar
 }

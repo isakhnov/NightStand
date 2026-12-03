@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.6.5
+- **Not in the car:** a phone in a car mount on a charger looks just like one on the nightstand (charging, sideways, still). New **Home → In the car** options keep Nightstand closed there:
+  - **Not in car mode** (on by default): stays closed while Android Auto or the phone's car mode is on. No permission needed.
+  - **Not on my car's Bluetooth**: choose your car from your paired devices (cars are listed first); while it's connected Nightstand won't open, and closes if it was showing. Asks for the *Nearby devices* permission.
+  - When either applies, the section shows why ("Now: in the car (connected to …)"), and the Debug log records it.
+
 ## v1.6.4
 - **Zoom out to the original photo:** the first pinch freezes the photo's slow pan. Spread two fingers to zoom in (up to 4×); pinch in to zoom out — all the way back to the whole photo as it first appeared, not just to where the pan had got to. **Double-tap the photo** (or leave it for a minute) to resume the slideshow — from the start of the photo if you zoomed all the way out, otherwise from where it paused.
 
