@@ -226,4 +226,32 @@ class RobustnessAndroidTest {
         assertNotNull(r); assertTrue(r!!.contains("boom"))
     }
 
+
+    @Test fun palmOnTheScreen_closesAndAsksTheWatcherToStayClosed() {
+        var suppressed = 0
+        StandByState.suppressListener = { suppressed++ }
+        fun ev(action: Int, t: Long, majorPx: Float): MotionEvent {
+            val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
+            val co = arrayOf(MotionEvent.PointerCoords().apply { x = 900f; y = 400f; touchMajor = majorPx; touchMinor = majorPx })
+            return MotionEvent.obtain(0, t, action, 1, props, co, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        }
+        try {
+            Robolectric.buildActivity(NightstandActivity::class.java).setup().also { ctl ->
+                val a = ctl.get()
+                val px = a.resources.displayMetrics.xdpi / 25.4f        // px per mm
+                // a finger tap: nothing
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, 0, 9 * px)); a.dispatchTouchEvent(ev(MotionEvent.ACTION_UP, 80, 9 * px))
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+                assertTrue("a tap doesn't close", !a.isFinishing && suppressed == 0)
+                // a flat palm for ~0.6 s
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, 2000, 35 * px))
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_MOVE, 2300, 38 * px))
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_MOVE, 2600, 38 * px))
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+                assertEquals(1, suppressed)
+                assertTrue("palm closes Nightstand", a.isFinishing)
+                ctl.pause().stop().destroy()
+            }
+        } finally { StandByState.suppressListener = null }
+    }
 }

@@ -96,6 +96,7 @@ class WatcherService : Service(), SensorEventListener {
             if (visible) cancelLaunchNotification(this)
         }
         CarDetector.onChange = { main.post { refreshCar() } }
+        StandByState.suppressListener = { log("palm: closed until unplugged"); policy.onSuppress() }
         CarDetector.seedConnected(this)
         refreshCar()
         setCharging(isPluggedIn())
@@ -117,6 +118,7 @@ class WatcherService : Service(), SensorEventListener {
         unregisterReceiver(receiver)
         StandByState.listener = null
         CarDetector.onChange = null
+        StandByState.suppressListener = null
         stopAccel()
         super.onDestroy()
     }

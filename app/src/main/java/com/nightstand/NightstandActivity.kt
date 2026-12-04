@@ -89,6 +89,28 @@ class NightstandActivity : Activity(), SensorEventListener {
     private val hide: () -> Unit = { if (!isFinishing) close("hide request") }
 
     /** Every deliberate close goes through here, so the log says why. */
+    // Palm on the display: close and stay closed until unplugged.
+    private val palm = PalmDetector()
+    private var palmClosing = false
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        if (palmClosing) return true
+        val mmPerPx = 25.4f / resources.displayMetrics.xdpi
+        var major = 0f
+        for (i in 0 until e.pointerCount) major = maxOf(major, e.getTouchMajor(i) * mmPerPx)
+        val sysCancel = android.os.Build.VERSION.SDK_INT >= 33 && (e.flags and android.view.MotionEvent.FLAG_CANCELED) != 0
+        if (palm.feed(e.actionMasked, e.pointerCount, major, sysCancel, e.eventTime)) {
+            palmClosing = true
+            // the page must not see the rest as a tap, swipe or pinch
+            val cancel = android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(cancel); cancel.recycle()
+            StandByState.suppressUntilUnplug()
+            container.flash("Closed until you unplug", 900)
+            container.postDelayed({ close("palm on the screen") }, 700)
+            return true
+        }
+        return super.dispatchTouchEvent(e)
+    }
+
     private fun close(why: String) {
         WatcherService.log("Nightstand finishing: $why")
         finish()

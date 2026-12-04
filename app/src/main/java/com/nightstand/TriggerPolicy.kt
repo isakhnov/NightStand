@@ -22,7 +22,12 @@ class TriggerPolicy {
     /** In the car (car mode, or the car's Bluetooth): never show. */
     var inCar = false
         private set
+    /** Palm on the screen: closed until the charger is unplugged. */
+    var suppressed = false
+        private set
     private var armed = true
+
+    fun onSuppress() { suppressed = true }
 
     fun onInCar(value: Boolean): Boolean {
         inCar = value
@@ -31,6 +36,7 @@ class TriggerPolicy {
 
     fun onCharging(value: Boolean): Boolean {
         if (value && !charging) armed = true
+        if (!value) suppressed = false
         charging = value
         return shouldShow()
     }
@@ -62,5 +68,5 @@ class TriggerPolicy {
         armed = false
     }
 
-    fun shouldShow(): Boolean = charging && landscape && locked && armed && !visible && !inCar
+    fun shouldShow(): Boolean = charging && landscape && locked && armed && !visible && !inCar && !suppressed
 }

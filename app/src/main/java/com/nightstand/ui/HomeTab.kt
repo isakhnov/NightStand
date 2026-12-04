@@ -240,6 +240,8 @@ private fun InTheCar() {
                 }
             }
         }
+        Text("Anywhere: lay your palm flat on the screen to close Nightstand until you unplug.",
+            fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
         if (why != null) Text("Now: in the car ($why), so Nightstand won't open.",
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
     }

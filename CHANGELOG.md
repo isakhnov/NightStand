@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.6.6
+- **Palm to close until unplugged:** lay your hand flat on the screen (about half a second) and Nightstand closes with "Closed until you unplug" — it won't reopen on that charger, even when the screen times out, until you unplug. Plug in again and it's back to normal. Finger taps, swipes and pinches never count; Android's own palm rejection does.
+
 ## v1.6.5
 - **Not in the car:** a phone in a car mount on a charger looks just like one on the nightstand (charging, sideways, still). New **Home → In the car** options keep Nightstand closed there:
   - **Not in car mode** (on by default): stays closed while Android Auto or the phone's car mode is on. No permission needed.

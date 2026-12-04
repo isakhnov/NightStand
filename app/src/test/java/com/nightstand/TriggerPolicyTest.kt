@@ -62,4 +62,13 @@ class TriggerPolicyTest {
         assertFalse("charging, landscape, locked — but in the car", p.onLandscape(true))
         assertTrue("left the car (car mode off / Bluetooth gone) on the stand", p.onInCar(false))
     }
+
+    @Test fun palm_keepsItClosedUntilUnplugged() {
+        val p = ready()
+        p.onSuppress()
+        assertFalse(p.onLandscape(true))
+        assertFalse("screen timing out doesn't bring it back", p.onScreenOff())
+        p.onCharging(false)
+        assertTrue("plugged in again: back to normal", p.onCharging(true))
+    }
 }
