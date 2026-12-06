@@ -99,16 +99,39 @@ class NightstandActivity : Activity(), SensorEventListener {
         for (i in 0 until e.pointerCount) major = maxOf(major, e.getTouchMajor(i) * mmPerPx)
         val sysCancel = android.os.Build.VERSION.SDK_INT >= 33 && (e.flags and android.view.MotionEvent.FLAG_CANCELED) != 0
         if (palm.feed(e.actionMasked, e.pointerCount, major, sysCancel, e.eventTime)) {
-            palmClosing = true
-            // the page must not see the rest as a tap, swipe or pinch
-            val cancel = android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }
-            super.dispatchTouchEvent(cancel); cancel.recycle()
-            StandByState.suppressUntilUnplug()
-            container.flash("Closed until you unplug", 900)
-            container.postDelayed({ close("palm on the screen") }, 700)
+            offForThisCharge("palm on the screen", e)
             return true
         }
+        trackLongPress(e)
         return super.dispatchTouchEvent(e)
+    }
+
+    // Long press (one finger, held still) → off for this charging session, like the palm.
+    private val LONG_PRESS_MS = 1500L
+    private var pressX = 0f; private var pressY = 0f
+    private val longPress = Runnable {
+        if (!palmClosing) offForThisCharge("long press", null)
+    }
+    private fun trackLongPress(e: android.view.MotionEvent) {
+        val slop = 12 * resources.displayMetrics.density
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> { pressX = e.x; pressY = e.y; main.postDelayed(longPress, LONG_PRESS_MS) }
+            android.view.MotionEvent.ACTION_MOVE ->
+                if (e.pointerCount > 1 || kotlin.math.hypot(e.x - pressX, e.y - pressY) > slop) main.removeCallbacks(longPress)
+            else -> main.removeCallbacks(longPress)
+        }
+    }
+
+    private fun offForThisCharge(why: String, e: android.view.MotionEvent?) {
+        palmClosing = true
+        main.removeCallbacks(longPress)
+        // the page must not see the rest as a tap, swipe or pinch
+        val cancel = if (e != null) android.view.MotionEvent.obtain(e).apply { action = android.view.MotionEvent.ACTION_CANCEL }
+            else android.view.MotionEvent.obtain(0, android.os.SystemClock.uptimeMillis(), android.view.MotionEvent.ACTION_CANCEL, pressX, pressY, 0)
+        super.dispatchTouchEvent(cancel); cancel.recycle()
+        StandByState.suppressUntilUnplug(why)
+        container.flash("Off until you unplug or pick up the phone", 1100)
+        container.postDelayed({ close(why) }, 900)
     }
 
     private fun close(why: String) {

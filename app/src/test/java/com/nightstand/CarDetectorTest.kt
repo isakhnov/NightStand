@@ -18,7 +18,7 @@ class CarDetectorTest {
     private val ui get() = c.getSystemService(UiModeManager::class.java)
 
     @After fun tidy() {
-        ui.disableCarMode(0)
+        ui.disableCarMode(0); CarDetector.androidAuto = false
         CarDetector.setConnected("AA:BB", false); CarDetector.setConnected("CC:DD", false)
         CarDetector.onChange = null
     }
@@ -43,5 +43,21 @@ class CarDetectorTest {
         CarDetector.setConnected("CC:DD", true)
         assertNull("headphones aren't the car", CarDetector.reason(c))
         assertTrue("the watcher hears about each change", changes >= 4)
+    }
+
+    @Test fun androidAuto_countsAsCarMode() {
+        CarDetector.androidAuto = true
+        assertEquals("Android Auto is on", CarDetector.reason(c))
+        Prefs.setSkipCarMode(c, false)
+        assertNull(CarDetector.reason(c))
+    }
+
+    @Test fun staleCarConnection_isClearedWhenAndroidSaysOtherwise() {
+        Prefs.setSkipCarBluetooth(c, true); Prefs.setCarDevices(c, setOf("AA:BB"))
+        CarDetector.setConnected("AA:BB", true)
+        assertTrue(CarDetector.reason(c) != null)
+        CarDetector.clearConnected()                     // Bluetooth off / Android reports nothing connected
+        assertNull("the car is gone, not stuck", CarDetector.reason(c))
+        assertTrue(CarDetector.connectedNow().isEmpty())
     }
 }

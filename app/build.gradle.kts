@@ -73,6 +73,8 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.activity:activity-compose:1.9.2")
+    // Android Auto running? (CarConnection: projection / native, no permission)
+    implementation("androidx.car.app:app:1.4.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
     // Smart photos: LiteRT (TensorFlow Lite) from Google Play services — the runtime
     // lives on the phone, not in the APK. The model is downloaded on demand (ModelStore).

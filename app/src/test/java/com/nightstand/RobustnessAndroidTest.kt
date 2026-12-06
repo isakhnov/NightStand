@@ -229,7 +229,7 @@ class RobustnessAndroidTest {
 
     @Test fun palmOnTheScreen_closesAndAsksTheWatcherToStayClosed() {
         var suppressed = 0
-        StandByState.suppressListener = { suppressed++ }
+        StandByState.suppressListener = { _ -> suppressed++ }
         fun ev(action: Int, t: Long, majorPx: Float): MotionEvent {
             val props = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER })
             val co = arrayOf(MotionEvent.PointerCoords().apply { x = 900f; y = 400f; touchMajor = majorPx; touchMinor = majorPx })
@@ -250,6 +250,29 @@ class RobustnessAndroidTest {
                 shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
                 assertEquals(1, suppressed)
                 assertTrue("palm closes Nightstand", a.isFinishing)
+                ctl.pause().stop().destroy()
+            }
+        } finally { StandByState.suppressListener = null }
+    }
+
+    @Test fun longPress_offForThisCharge_butAShortHoldOrADragIsNot() {
+        val whys = mutableListOf<String>()
+        StandByState.suppressListener = { whys += it }
+        fun ev(action: Int, t: Long, x: Float) = MotionEvent.obtain(0, t, action, x, 400f, 0)
+        try {
+            Robolectric.buildActivity(NightstandActivity::class.java).setup().also { ctl ->
+                val a = ctl.get(); val looper = shadowOf(Looper.getMainLooper())
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, 0, 900f)); looper.idleFor(java.time.Duration.ofMillis(1000))
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_UP, 1000, 900f)); looper.idleFor(java.time.Duration.ofSeconds(1))
+                assertTrue("a 1 s hold isn't a long press", whys.isEmpty() && !a.isFinishing)
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, 5000, 900f)); looper.idleFor(java.time.Duration.ofMillis(300))
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_MOVE, 5300, 1100f)); looper.idleFor(java.time.Duration.ofSeconds(2))
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_UP, 7300, 1100f)); looper.idleFor(java.time.Duration.ofSeconds(1))
+                assertTrue("a drag (brightness, swipe) isn't either", whys.isEmpty() && !a.isFinishing)
+                a.dispatchTouchEvent(ev(MotionEvent.ACTION_DOWN, 9000, 900f)); looper.idleFor(java.time.Duration.ofMillis(1600))
+                assertEquals(listOf("long press"), whys)
+                looper.idleFor(java.time.Duration.ofSeconds(1))
+                assertTrue("closes", a.isFinishing)
                 ctl.pause().stop().destroy()
             }
         } finally { StandByState.suppressListener = null }

@@ -22,12 +22,27 @@ class TriggerPolicy {
     /** In the car (car mode, or the car's Bluetooth): never show. */
     var inCar = false
         private set
-    /** Palm on the screen: closed until the charger is unplugged. */
+    /**
+     * Off for this charging session (palm or long press, or the launch-loop guard). The session ends
+     * when the charger is unplugged or the phone is clearly picked up (accelerometer: upright or flat).
+     */
     var suppressed = false
         private set
     private var armed = true
 
     fun onSuppress() { suppressed = true }
+    fun onPickedUp() { suppressed = false; launches.clear() }
+    /** The user unlocked the phone: reopening after that is normal, not a loop. */
+    fun onUnlocked() { launches.clear() }
+
+    // Launch-loop guard: opened and covered/closed again and again (e.g. under Android Auto) → stop.
+    private val launches = ArrayDeque<Long>()
+    /** Records a launch at [now]; true if this makes a loop (3 launches within [LOOP_MS]). */
+    fun launchLooping(now: Long): Boolean {
+        launches.addLast(now)
+        while (launches.isNotEmpty() && now - launches.first() > LOOP_MS) launches.removeFirst()
+        return launches.size >= LOOP_LAUNCHES
+    }
 
     fun onInCar(value: Boolean): Boolean {
         inCar = value
@@ -36,7 +51,7 @@ class TriggerPolicy {
 
     fun onCharging(value: Boolean): Boolean {
         if (value && !charging) armed = true
-        if (!value) suppressed = false
+        if (!value) { suppressed = false; launches.clear() }
         charging = value
         return shouldShow()
     }
@@ -69,4 +84,9 @@ class TriggerPolicy {
     }
 
     fun shouldShow(): Boolean = charging && landscape && locked && armed && !visible && !inCar && !suppressed
+
+    companion object {
+        const val LOOP_LAUNCHES = 3
+        const val LOOP_MS = 5 * 60_000L
+    }
 }

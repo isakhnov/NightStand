@@ -30,7 +30,10 @@ object CarDetector {
     @Volatile var onChange: (() -> Unit)? = null
     fun changed() = onChange?.invoke()
 
-    fun inCarMode(c: Context): Boolean =
+    /** Android Auto session (wired or wireless projection), from androidx.car.app CarConnection — set by the watcher. */
+    @Volatile var androidAuto = false
+
+    fun inCarMode(c: Context): Boolean = androidAuto ||
         c.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
 
     fun hasBtPermission(c: Context) = Build.VERSION.SDK_INT < 31 ||
@@ -38,6 +41,7 @@ object CarDetector {
 
     /** Null when Nightstand may start; otherwise why not (for the log and Settings). */
     fun reason(c: Context): String? {
+        if (Prefs.skipCarMode(c) && androidAuto) return "Android Auto is on"
         if (Prefs.skipCarMode(c) && inCarMode(c)) return "car mode is on"
         if (Prefs.skipCarBluetooth(c)) {
             val cars = Prefs.carDevices(c)
@@ -51,25 +55,44 @@ object CarDetector {
         if (if (on) connected.add(address) else connected.remove(address)) changed()
     }
 
-    /** Fill [connected] from the hands-free and audio profiles (cars use both) — at start and when settings change. */
+    fun clearConnected() { if (synchronized(connected) { val had = connected.isNotEmpty(); connected.clear(); had }) changed() }
+
+    /**
+     * Ask Android which devices are connected right now (hands-free + audio — a car uses both) and
+     * REPLACE what we hold: a missed disconnect broadcast must not leave the car "connected" forever.
+     * Called at start, on charger connect, screen off, settings changes and when Settings opens.
+     */
     fun seedConnected(c: Context) {
         if (!hasBtPermission(c)) return
         val adapter = c.getSystemService(BluetoothManager::class.java)?.adapter ?: return
-        for (profile in intArrayOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP)) {
-            runCatching {
+        if (!adapter.isEnabled) { clearConnected(); return }
+        val profiles = intArrayOf(BluetoothProfile.HEADSET, BluetoothProfile.A2DP)
+        val found = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        val pending = java.util.concurrent.atomic.AtomicInteger(profiles.size)
+        fun done() {
+            if (pending.decrementAndGet() > 0) return
+            val changedNow = synchronized(connected) {
+                if (connected == found) false else { connected.clear(); connected.addAll(found); true }
+            }
+            if (changedNow) changed()
+        }
+        for (profile in profiles) {
+            val ok = runCatching {
                 adapter.getProfileProxy(c, object : BluetoothProfile.ServiceListener {
                     override fun onServiceConnected(p: Int, proxy: BluetoothProfile) {
-                        runCatching {
-                            val now = proxy.connectedDevices.map { it.address }
-                            if (connected.addAll(now)) changed()
-                        }
-                        adapter.closeProfileProxy(p, proxy)
+                        runCatching { found.addAll(proxy.connectedDevices.map { it.address }) }
+                        runCatching { adapter.closeProfileProxy(p, proxy) }
+                        done()
                     }
                     override fun onServiceDisconnected(p: Int) {}
                 }, profile)
-            }
+            }.getOrDefault(false)
+            if (!ok) done()
         }
     }
+
+    /** For tests: what we currently believe is connected. */
+    internal fun connectedNow(): Set<String> = synchronized(connected) { connected.toSet() }
 
     /** Paired devices for the chooser, cars first. */
     fun paired(c: Context): List<Paired> {

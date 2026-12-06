@@ -26,6 +26,8 @@
     <!-- getLaunchIntentForPackage(Spotify) needs package visibility. -->
     <queries>
         <package android:name="com.spotify.music" />
+        <!-- Android Auto: CarConnection asks its provider whether a session is running -->
+        <package android:name="com.google.android.projection.gearhead" />
     </queries>
 
     <application

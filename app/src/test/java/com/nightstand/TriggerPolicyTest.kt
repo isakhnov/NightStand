@@ -71,4 +71,26 @@ class TriggerPolicyTest {
         p.onCharging(false)
         assertTrue("plugged in again: back to normal", p.onCharging(true))
     }
+
+    @Test fun pickedUp_endsTheOffForThisCharge_evenStillPluggedIn() {
+        val p = ready(); p.onLandscape(true); p.onLaunched()
+        p.onSuppress()
+        assertFalse(p.onScreenOff())
+        p.onPickedUp(); p.onLandscape(false)
+        assertTrue("back on the stand: shows again", p.onLandscape(true))
+    }
+
+    @Test fun launchLoop_threeLaunchesInFiveMinutes() {
+        val p = TriggerPolicy()
+        assertFalse(p.launchLooping(0)); assertFalse(p.launchLooping(60_000))
+        assertTrue("third within 5 min: a loop", p.launchLooping(120_000))
+        val q = TriggerPolicy()
+        assertFalse(q.launchLooping(0)); assertFalse(q.launchLooping(200_000))
+        assertFalse("spread over the night is fine", q.launchLooping(400_000))
+        val u = TriggerPolicy()
+        u.launchLooping(0); u.launchLooping(60_000); u.onUnlocked()
+        assertFalse("unlocking in between (using the phone on the stand) isn't a loop", u.launchLooping(120_000))
+        p.onCharging(true); p.onCharging(false)
+        assertFalse("a new charge starts the count again", p.launchLooping(130_000))
+    }
 }

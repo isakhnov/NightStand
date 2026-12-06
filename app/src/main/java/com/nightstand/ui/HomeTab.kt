@@ -200,11 +200,16 @@ private fun InTheCar() {
         if (ok) { carBt = true; Prefs.setSkipCarBluetooth(c, true); if (cars.isEmpty()) choose = true }
     }
     val paired = remember(perm, choose) { com.nightstand.CarDetector.paired(c) }
-    val why = remember(carMode, carBt, cars) { com.nightstand.CarDetector.reason(c) }
+    var recheck by remember { mutableStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(perm) {
+        com.nightstand.CarDetector.seedConnected(c)               // ask Android afresh, then show the answer
+        kotlinx.coroutines.delay(1500); recheck++
+    }
+    val why = remember(carMode, carBt, cars, recheck) { com.nightstand.CarDetector.reason(c) }
 
     SectionLabel("In the car")
     SettingsCard {
-        SettingRow("Not in car mode", "Stays closed while Android Auto or car mode is on") {
+        SettingRow("Not in car mode", "Stays closed while Android Auto (wired or wireless) or car mode is on") {
             Switch(carMode, { carMode = it; Prefs.setSkipCarMode(c, it) })
         }
         SettingRow("Not on my car's Bluetooth",
@@ -240,7 +245,7 @@ private fun InTheCar() {
                 }
             }
         }
-        Text("Anywhere: lay your palm flat on the screen to close Nightstand until you unplug.",
+        Text("Anywhere: lay your palm flat on the screen, or press and hold for 1.5 s, to turn Nightstand off until you unplug or pick up the phone.",
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))
         if (why != null) Text("Now: in the car ($why), so Nightstand won't open.",
             fontSize = 13.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp))

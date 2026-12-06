@@ -1,7 +1,9 @@
 # Changelog
 
 ## v1.6.6
-- **Palm to close until unplugged:** lay your hand flat on the screen (about half a second) and Nightstand closes with "Closed until you unplug" — it won't reopen on that charger, even when the screen times out, until you unplug. Plug in again and it's back to normal. Finger taps, swipes and pinches never count; Android's own palm rejection does.
+- **Off for this charge — palm or long press:** lay your hand flat on the screen (½ s) or press and hold one finger (1.5 s) and Nightstand closes ("Off until you unplug or pick up the phone"). It stays off for this charging session, which ends when you unplug **or when the phone is clearly picked up** (the accelerometer sees it upright or flat) — not by charge level, since battery protection stops charging while it's still on the stand. Taps, swipes, brightness drags and pinches never count.
+- **Fix: Android Auto loop.** Wireless Android Auto doesn't switch the phone to car mode, so Nightstand opened, was covered by Android Auto's lock screen, and car vibration re-armed it — again and again. Android Auto is now detected directly (wired or wireless) under *Not in car mode*. And as a safety net, if Nightstand opens 3 times in 5 minutes without you unlocking the phone, it stays off for that charge.
+- **Fix: car Bluetooth stuck "connected"** after the car (MBUX) was switched off. Nightstand now asks Android which devices are really connected — on plugging in, at screen off, when a link changes, when Bluetooth is turned off and when Settings opens — instead of relying on a disconnect message that can be missed.
 
 ## v1.6.5
 - **Not in the car:** a phone in a car mount on a charger looks just like one on the nightstand (charging, sideways, still). New **Home → In the car** options keep Nightstand closed there:

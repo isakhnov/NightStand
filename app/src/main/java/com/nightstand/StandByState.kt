@@ -31,8 +31,8 @@ object StandByState {
 
     fun setVisible(v: Boolean) = listener?.invoke(v)
     /** Palm on the screen: the watcher keeps Nightstand closed until the charger is unplugged. */
-    var suppressListener: (() -> Unit)? = null
-    fun suppressUntilUnplug() = suppressListener?.invoke()
+    var suppressListener: ((String) -> Unit)? = null
+    fun suppressUntilUnplug(why: String) = suppressListener?.invoke(why)
     fun requestHide(reason: String) {
         WatcherService.log("hide requested: $reason")
         hideRequest?.invoke()
