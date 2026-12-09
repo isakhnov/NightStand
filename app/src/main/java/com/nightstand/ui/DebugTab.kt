@@ -148,10 +148,13 @@ fun DebugTab(s: SettingsScope) {
                 Text("CLEAR", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Muted,
                     modifier = Modifier.padding(end = 18.dp).clickable { com.nightstand.Telemetry.clear(); cleared++ })
                 Text("SHARE", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Accent, modifier = Modifier.clickable {
+                    val f = com.nightstand.Telemetry.exportFile(c)
+                    val uri = androidx.core.content.FileProvider.getUriForFile(c, "${c.packageName}.share", f)
                     c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
                         putExtra(Intent.EXTRA_SUBJECT, "Nightstand telemetry")
-                        putExtra(Intent.EXTRA_TEXT, com.nightstand.Telemetry.text(1500))
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }, "Share telemetry").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 })
             }

@@ -1,9 +1,15 @@
 # Changelog
 
-## v1.6.6
+## v1.6.7
+- **Diagnostic logging** (Setup → Advanced): while on, every decision is logged with the whole picture observed at that moment — trigger state (charging, landscape, locked, armed, visible, in car, off-for-this-charge, recent launches), power (plug type, %, charging), screen and lock, posture, and every car signal (Android Auto from the car library *and* from its notification, car mode, connected and chosen Bluetooth devices, your settings) — plus touches, the long-press timer, window focus, Bluetooth link events and Android Auto changes. **Debug → Share telemetry** now sends it as a file. Bluetooth addresses are shortened to their last two bytes.
+- **Android Auto, second signal:** its "running" notification also counts (uses the notification access Nightstand already has).
+- **Leaving the car must hold 20 s** before Nightstand may open — a moment of "not in the car" while Android Auto or Bluetooth (re)connects no longer opens and closes it.
 - **Off for this charge — palm or long press:** lay your hand flat on the screen (½ s) or press and hold one finger (1.5 s) and Nightstand closes ("Off until you unplug or pick up the phone"). It stays off for this charging session, which ends when you unplug **or when the phone is clearly picked up** (the accelerometer sees it upright or flat) — not by charge level, since battery protection stops charging while it's still on the stand. Taps, swipes, brightness drags and pinches never count.
 - **Fix: Android Auto loop.** Wireless Android Auto doesn't switch the phone to car mode, so Nightstand opened, was covered by Android Auto's lock screen, and car vibration re-armed it — again and again. Android Auto is now detected directly (wired or wireless) under *Not in car mode*. And as a safety net, if Nightstand opens 3 times in 5 minutes without you unlocking the phone, it stays off for that charge.
 - **Fix: car Bluetooth stuck "connected"** after the car (MBUX) was switched off. Nightstand now asks Android which devices are really connected — on plugging in, at screen off, when a link changes, when Bluetooth is turned off and when Settings opens — instead of relying on a disconnect message that can be missed.
+
+## v1.6.6
+- Released from the same code as v1.6.5 (the changes below were not yet pushed when it was tagged); they ship in v1.6.7.
 
 ## v1.6.5
 - **Not in the car:** a phone in a car mount on a charger looks just like one on the nightstand (charging, sideways, still). New **Home → In the car** options keep Nightstand closed there:

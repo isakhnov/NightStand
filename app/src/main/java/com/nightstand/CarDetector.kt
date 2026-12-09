@@ -32,8 +32,13 @@ object CarDetector {
 
     /** Android Auto session (wired or wireless projection), from androidx.car.app CarConnection — set by the watcher. */
     @Volatile var androidAuto = false
+    /** Android Auto's own "running" notification is showing (from the notification listener). */
+    @Volatile var aaNotification = false
+        private set
+    const val AA_PACKAGE = "com.google.android.projection.gearhead"
+    fun reportAaNotification(v: Boolean) { if (v != aaNotification) { aaNotification = v; Diag.event("Android Auto notification ${if (v) "shown" else "gone"}"); changed() } }
 
-    fun inCarMode(c: Context): Boolean = androidAuto ||
+    fun inCarMode(c: Context): Boolean = androidAuto || aaNotification ||
         c.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
 
     fun hasBtPermission(c: Context) = Build.VERSION.SDK_INT < 31 ||
@@ -41,7 +46,7 @@ object CarDetector {
 
     /** Null when Nightstand may start; otherwise why not (for the log and Settings). */
     fun reason(c: Context): String? {
-        if (Prefs.skipCarMode(c) && androidAuto) return "Android Auto is on"
+        if (Prefs.skipCarMode(c) && (androidAuto || aaNotification)) return "Android Auto is on"
         if (Prefs.skipCarMode(c) && inCarMode(c)) return "car mode is on"
         if (Prefs.skipCarBluetooth(c)) {
             val cars = Prefs.carDevices(c)
@@ -74,6 +79,7 @@ object CarDetector {
             val changedNow = synchronized(connected) {
                 if (connected == found) false else { connected.clear(); connected.addAll(found); true }
             }
+            Diag.note("bluetooth re-check: connected={${found.joinToString(",") { Diag.short(it) }}}${if (changedNow) " (changed)" else ""}")
             if (changedNow) changed()
         }
         for (profile in profiles) {
@@ -103,6 +109,10 @@ object CarDetector {
                 .sortedWith(compareBy({ !it.looksLikeCar }, { it.name.lowercase() }))
         }.getOrDefault(emptyList())
     }
+
+    /** "name …AB:CD class=1056" for the diagnostic log (name needs the permission; null-safe). */
+    fun describe(d: BluetoothDevice?): String = if (d == null) "?" else
+        "${runCatching { d.name }.getOrNull()} ${Diag.short(d.address)} class=${runCatching { d.bluetoothClass?.deviceClass }.getOrNull()}"
 
     private fun isCar(d: BluetoothDevice): Boolean {
         val cls = runCatching { d.bluetoothClass?.deviceClass }.getOrNull() ?: return false

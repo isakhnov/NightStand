@@ -7,6 +7,10 @@ object Prefs {
 
     fun enabled(c: Context) = sp(c).getBoolean("enabled", true)
 
+    /** Diagnostic logging: the full picture at every decision, in the telemetry log. */
+    fun diagnostics(c: Context) = sp(c).getBoolean("diagnostics", false)
+    fun setDiagnostics(c: Context, v: Boolean) { sp(c).edit().putBoolean("diagnostics", v).apply(); Diag.setEnabled(c, v) }
+
     // In the car: don't open on a car charger.
     fun skipCarMode(c: Context) = sp(c).getBoolean("skipCarMode", true)
     fun setSkipCarMode(c: Context, v: Boolean) { sp(c).edit().putBoolean("skipCarMode", v).apply(); CarDetector.changed() }

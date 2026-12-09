@@ -21,7 +21,7 @@ import java.util.concurrent.Executors
  * or message content. Shared from Debug → Share log.
  */
 object Telemetry {
-    private const val MAX_BYTES = 384 * 1024L
+    private const val MAX_BYTES = 1536 * 1024L // ×2 files: a whole drive with diagnostics on
     private var dir: File? = null
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r, "telemetry").apply { isDaemon = true } }
     private val fmt = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
@@ -66,6 +66,14 @@ object Telemetry {
         val lines = listOfNotNull(old(), file()).filter { it.exists() }
             .flatMap { runCatching { it.readLines() }.getOrDefault(emptyList()) }
         return lines.takeLast(maxLines).reversed().joinToString("\n")
+    }
+
+    /** The whole log (both files, oldest first) as a file in cache/share/, for sharing. */
+    fun exportFile(c: Context): File {
+        val out = File(File(c.cacheDir, "share").apply { mkdirs() }, "nightstand-telemetry.txt")
+        out.writeText("")
+        listOfNotNull(old(), file()).filter { it.exists() }.forEach { f -> out.appendBytes(f.readBytes()) }
+        return out
     }
 
     fun clear() { io.execute { file()?.delete(); old()?.delete() } }

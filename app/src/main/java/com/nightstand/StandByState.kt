@@ -54,7 +54,7 @@ object StandByState {
     @Synchronized
     fun appendLog(msg: String) {
         log.addLast("${fmt.format(Date())}  $msg")
-        Telemetry.write(msg)
+        Telemetry.write(Diag.withEnv(msg))
         while (log.size > 40) log.removeFirst()
     }
 

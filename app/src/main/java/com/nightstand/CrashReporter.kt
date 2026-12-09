@@ -17,6 +17,7 @@ class NightstandApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Telemetry.init(this)
+        Diag.init(this)
         CrashReporter.install(this)
     }
 

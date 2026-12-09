@@ -38,6 +38,7 @@ class NotificationFeed : NotificationListenerService() {
 
     private fun rebuild() {
         val all = try { activeNotifications ?: emptyArray() } catch (_: Throwable) { emptyArray() }
+        CarDetector.reportAaNotification(all.any { it.packageName == CarDetector.AA_PACKAGE && it.isOngoing })
         val ranking = currentRanking
         val tmp = Ranking()
         val pm = packageManager

@@ -277,4 +277,41 @@ class RobustnessAndroidTest {
             }
         } finally { StandByState.suppressListener = null }
     }
+
+    // --- Android Auto: never opens while it runs; opens only after the car signals stay gone 20 s ---
+    @Test fun watcher_androidAuto_blocksLaunch_andLeavingTheCarMustHold() {
+        shadowOf(c.getSystemService(android.app.KeyguardManager::class.java)).setKeyguardLocked(true)
+        shadowOf(c.getSystemService(SensorManager::class.java))
+            .addSensor(org.robolectric.shadows.ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER))
+        val looper = shadowOf(Looper.getMainLooper())
+        val nm = c.getSystemService(NotificationManager::class.java)
+        fun launched() = shadowOf(nm).allNotifications.any { it.channelId == WatcherService.CH_LAUNCH }
+        CarDetector.reportAaNotification(true)
+        Prefs.setDiagnostics(c, true)
+        val controller = Robolectric.buildService(WatcherService::class.java).create()
+        try {
+            (c as Application).sendBroadcast(Intent(Intent.ACTION_POWER_CONNECTED)); looper.idle()
+            val sm = c.getSystemService(SensorManager::class.java)
+            val accel = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            var t = 0L
+            fun landscapeFor(n: Int) = repeat(n) {
+                shadowOf(sm).sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(accel)
+                    .setTimestamp(t * 1_000_000).setValues(floatArrayOf(9.4f, 0.2f, 2.8f)).build()); t += 200
+            }
+            landscapeFor(20); looper.idle()
+            assertTrue("Android Auto running: no launch", !launched())
+            val env = Diag.env(c)
+            assertTrue("diagnostics see the whole picture: $env", "aaNotif=true" in env && "inCar=true" in env && "power[" in env)
+            CarDetector.reportAaNotification(false)
+            looper.idleFor(java.time.Duration.ofSeconds(10))
+            assertTrue("a flicker of 10 s doesn't open it", !launched())
+            CarDetector.reportAaNotification(true); looper.idle()
+            CarDetector.reportAaNotification(false)
+            looper.idleFor(java.time.Duration.ofSeconds(25))
+            assertTrue("gone for 20 s: opens", launched())
+        } finally {
+            CarDetector.reportAaNotification(false); Prefs.setDiagnostics(c, false)
+            controller.destroy()
+        }
+    }
 }

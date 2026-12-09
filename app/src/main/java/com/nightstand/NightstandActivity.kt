@@ -98,6 +98,9 @@ class NightstandActivity : Activity(), SensorEventListener {
         var major = 0f
         for (i in 0 until e.pointerCount) major = maxOf(major, e.getTouchMajor(i) * mmPerPx)
         val sysCancel = android.os.Build.VERSION.SDK_INT >= 33 && (e.flags and android.view.MotionEvent.FLAG_CANCELED) != 0
+        if (Diag.enabled && e.actionMasked != android.view.MotionEvent.ACTION_MOVE)
+            Diag.note("touch ${android.view.MotionEvent.actionToString(e.actionMasked)} n=${e.pointerCount} at=${e.x.toInt()},${e.y.toInt()} " +
+                "held=${e.eventTime - e.downTime}ms major=${"%.1f".format(major)}mm sysCancel=$sysCancel")
         if (palm.feed(e.actionMasked, e.pointerCount, major, sysCancel, e.eventTime)) {
             offForThisCharge("palm on the screen", e)
             return true
@@ -110,15 +113,24 @@ class NightstandActivity : Activity(), SensorEventListener {
     private val LONG_PRESS_MS = 1500L
     private var pressX = 0f; private var pressY = 0f
     private val longPress = Runnable {
+        Diag.note("long press timer fired (closing=$palmClosing)")
         if (!palmClosing) offForThisCharge("long press", null)
     }
     private fun trackLongPress(e: android.view.MotionEvent) {
         val slop = 12 * resources.displayMetrics.density
         when (e.actionMasked) {
             android.view.MotionEvent.ACTION_DOWN -> { pressX = e.x; pressY = e.y; main.postDelayed(longPress, LONG_PRESS_MS) }
-            android.view.MotionEvent.ACTION_MOVE ->
-                if (e.pointerCount > 1 || kotlin.math.hypot(e.x - pressX, e.y - pressY) > slop) main.removeCallbacks(longPress)
-            else -> main.removeCallbacks(longPress)
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val moved = kotlin.math.hypot(e.x - pressX, e.y - pressY)
+                if (e.pointerCount > 1 || moved > slop) {
+                    if (main.hasCallbacks(longPress)) Diag.note("long press cancelled: ${if (e.pointerCount > 1) "2nd finger" else "moved ${moved.toInt()}px > ${slop.toInt()}"} after ${e.eventTime - e.downTime}ms")
+                    main.removeCallbacks(longPress)
+                }
+            }
+            else -> {
+                if (main.hasCallbacks(longPress)) Diag.note("long press cancelled: ${android.view.MotionEvent.actionToString(e.actionMasked)} after ${e.eventTime - e.downTime}ms")
+                main.removeCallbacks(longPress)
+            }
         }
     }
 
@@ -246,6 +258,7 @@ class NightstandActivity : Activity(), SensorEventListener {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
+        Diag.event("Nightstand window focus=$hasFocus")
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) hideSystemBars()
     }

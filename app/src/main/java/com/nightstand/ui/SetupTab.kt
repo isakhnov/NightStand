@@ -28,6 +28,7 @@ fun SetupTab(s: SettingsScope) {
     val done = s.perms.count { it.granted }
     val missing = s.perms.size - done
     var debug by remember { mutableStateOf(Prefs.showDebug(c)) }
+    var diag by remember { mutableStateOf(Prefs.diagnostics(c)) }
 
     Column(Modifier.verticalScroll(rememberScrollState())) {
         ScreenHeader("Setup", "$done of ${s.perms.size} done")
@@ -44,6 +45,14 @@ fun SetupTab(s: SettingsScope) {
             SettingsCard {
                 SettingRow("Show Debug tab", "Live sensors, test buttons and the log") {
                     Switch(debug, { debug = it; Prefs.setShowDebug(c, it); s.refresh() })
+                }
+                SettingRow("Diagnostic logging",
+                    "Records everything observed at each decision — charger, screen, posture, Android Auto, Bluetooth, touches. " +
+                    "Share it from Debug → Share telemetry. Turn off when done.") {
+                    Switch(diag, {
+                        diag = it; Prefs.setDiagnostics(c, it)
+                        if (it && !debug) { debug = true; Prefs.setShowDebug(c, true); s.refresh() }
+                    })
                 }
             }
             SectionLabel("About & credits")

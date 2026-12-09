@@ -34,6 +34,8 @@ class TriggerPolicy {
     fun onPickedUp() { suppressed = false; launches.clear() }
     /** The user unlocked the phone: reopening after that is normal, not a loop. */
     fun onUnlocked() { launches.clear() }
+    val armedNow get() = armed
+    val recentLaunches get() = launches.size
 
     // Launch-loop guard: opened and covered/closed again and again (e.g. under Android Auto) → stop.
     private val launches = ArrayDeque<Long>()
