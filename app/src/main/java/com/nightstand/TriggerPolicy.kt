@@ -58,8 +58,13 @@ class TriggerPolicy {
         return shouldShow()
     }
 
-    fun onLandscape(value: Boolean): Boolean {
-        if (value != landscape && !value) armed = true // re-arm when it leaves landscape
+    /**
+     * [definite]: it left landscape for a clear posture (upright or flat — really moved). A wobble
+     * (posture unreadable for a few seconds, e.g. car vibration) still closes Nightstand but does
+     * NOT re-arm it, or it would reopen at the next steady moment — again and again.
+     */
+    fun onLandscape(value: Boolean, definite: Boolean = true): Boolean {
+        if (value != landscape && !value && definite) armed = true // re-arm when it really leaves landscape
         landscape = value
         return shouldShow()
     }

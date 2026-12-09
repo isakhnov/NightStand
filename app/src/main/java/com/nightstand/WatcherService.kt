@@ -287,8 +287,8 @@ class WatcherService : Service(), SensorEventListener {
             // definite other posture, or 3s of no landscape, counts as picked up.
             val definite = p == PostureDetector.Posture.PORTRAIT || p == PostureDetector.Posture.FLAT
             if (definite || now - leftLandscapeAt > 3000) {
-                log("left landscape -> $p")
-                policy.onLandscape(false)
+                log("left landscape -> $p${if (definite) "" else " (wobble: stays closed until the screen goes off, a clear move or a replug)"}")
+                policy.onLandscape(false, definite)
                 StandByState.requestHide("left landscape -> $p")
             }
         }

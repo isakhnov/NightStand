@@ -93,4 +93,17 @@ class TriggerPolicyTest {
         p.onCharging(true); p.onCharging(false)
         assertFalse("a new charge starts the count again", p.launchLooping(130_000))
     }
+
+    @Test fun wobble_closesButDoesNotReopen_carVibrationLoop() {
+        val p = ready()
+        assertTrue(p.onLandscape(true)); p.onLaunched(); p.onVisible(true)
+        p.onLandscape(false, definite = false); p.onVisible(false)   // vibration: posture unreadable 3 s → closed
+        assertFalse("steady again: must not reopen (the loop in the car log)", p.onLandscape(true))
+        p.onLandscape(false, definite = false)
+        assertFalse(p.onLandscape(true))
+        assertTrue("a screen-off re-arms as before", p.onScreenOff())
+        p.onLaunched()
+        p.onLandscape(false, definite = true)
+        assertTrue("a clear pick-up and put-down re-arms as before", p.onLandscape(true))
+    }
 }
