@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.6.9
+- **Four taps on the clock: Standard and back.** Tap the watch four times quickly to switch to the Standard face; four taps on Standard switch back to the face you had, in the style you had (the third tap's style step is undone). Works by day; at night every face is the red Standard clock anyway. On a face whose only tap action is this flip, a single tap on the clock still brightens the screen (after the short multi-tap wait); double-tap to unlock works anywhere off the clock.
+
 ## v1.6.8
 - **Fix: open/close loop on a shaky mount.** Vibration made the posture unreadable for a few seconds, which closed Nightstand *and re-armed it*, so it reopened at the next steady moment — every 10–20 s in the car. A wobble now closes it without re-arming; only the screen going off, a clear pick-up (upright/flat) or a replug does.
 - **Diagnostic logging** (Setup → Advanced): while on, every decision is logged with the whole picture observed at that moment — trigger state (charging, landscape, locked, armed, visible, in car, off-for-this-charge, recent launches), power (plug type, %, charging), screen and lock, posture, and every car signal (Android Auto from the car library *and* from its notification, car mode, connected and chosen Bluetooth devices, your settings) — plus touches, the long-press timer, window focus, Bluetooth link events and Android Auto changes. **Debug → Share telemetry** now sends it as a file. Bluetooth addresses are shortened to their last two bytes.

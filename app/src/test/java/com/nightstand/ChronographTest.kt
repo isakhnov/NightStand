@@ -180,6 +180,24 @@ class ChronographTest {
         com.nightstand.clock.faces.ClockFaces.extraForTest = emptyList()
     }
 
+    @Test fun fourTaps_flipToStandard_andBackToTheSameFaceAndStyle() {
+        com.nightstand.clock.faces.ClockFaces.extraForTest = listOf(Styled)
+        Prefs.setClockFace(c, Styled.id)
+        Prefs.setFaceStyle(c, Styled.id, com.nightstand.clock.faces.FaceStyle.WATCH)
+        val box = container(); val (x, y) = clockCentre()
+        var unlocks = 0; box.onDoubleTap = { unlocks++ }
+        taps(box, x, y, 4)
+        assertEquals("four taps: Standard", "standard", Prefs.clockFace(c))
+        assertEquals("the 3rd tap's style step is undone", com.nightstand.clock.faces.FaceStyle.WATCH,
+            Prefs.faceStyle(c, Styled.id, Styled.styles))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+        taps(box, x, y, 4)
+        assertEquals("four taps again: back to the selected face", Styled.id, Prefs.clockFace(c))
+        assertEquals(com.nightstand.clock.faces.FaceStyle.WATCH, Prefs.faceStyle(c, Styled.id, Styled.styles))
+        assertEquals("taps on the clock never unlocked", 0, unlocks)
+        com.nightstand.clock.faces.ClockFaces.extraForTest = emptyList()
+    }
+
     /** A face that only declares the CHRONOGRAPH capability: tap-to-time follows capabilities. */
     private object CapOnly : com.nightstand.clock.faces.ClockFace {
         override val id = "cap_only"; override val title = "Cap"; override val subtitle = ""

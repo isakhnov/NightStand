@@ -67,6 +67,9 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
     /** Touch-clock time of the tap being handled (set by [PageContainer] before [onTapAt]). */
     var tapEventTime = 0L
     private var clockTaps = 0
+    private var styleBefore: com.nightstand.clock.faces.FaceStyle? = null
+    private val tapHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val loneTap = Runnable { if (clockTaps == 1) (parent as? PageContainer)?.onTap?.invoke() }
     private var lastClockTap = Long.MIN_VALUE / 2
 
     /**
@@ -85,11 +88,22 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
         val chrono = chronoFace != null && com.nightstand.Prefs.chronoTap(context)
         val base = com.nightstand.clock.faces.ClockFaces.byId(context, com.nightstand.Prefs.clockFace(context))
         val styles = com.nightstand.clock.faces.FaceStyle.values().filter { it in base.styles }
-        if (!chrono && styles.size < 2) return false
+        // Four taps flip between the selected face and Standard (and back to the one you had).
+        val faces = com.nightstand.clock.faces.ClockFaces
+        val prev = com.nightstand.Prefs.previousFace(context)
+            ?.takeIf { id -> id != com.nightstand.clock.faces.StandardFace.id && faces.all(context).any { it.id == id } }
+        val canFlip = base.id != com.nightstand.clock.faces.StandardFace.id || prev != null
+        if (!chrono && styles.size < 2 && !canFlip) return false
         val now = tapEventTime.takeIf { it > 0 } ?: android.os.SystemClock.uptimeMillis()
         clockTaps = if (now - lastClockTap <= MULTI_TAP_MS) clockTaps + 1 else 1
         lastClockTap = now
         val hap = android.view.HapticFeedbackConstants.CLOCK_TICK
+        if (clockTaps == 1) styleBefore = null
+        // Only flipping is on offer: a lone tap still does what a tap does (brighten), after the wait.
+        if (!chrono && styles.size < 2) {
+            tapHandler.removeCallbacks(loneTap)
+            if (clockTaps == 1) tapHandler.postDelayed(loneTap, MULTI_TAP_MS + 50)
+        }
         when (clockTaps) {
             1 -> if (chrono) performHapticFeedback(
                 if (com.nightstand.clock.Chronograph.toggle() == com.nightstand.clock.ChronoState.Mode.RUNNING)
@@ -98,9 +112,20 @@ abstract class Page(context: Context, val data: DisplayData) : View(context) {
             3 -> if (styles.size > 1) {
                 val cur = com.nightstand.Prefs.faceStyle(context, base.id, base.styles)
                 val next = styles[(styles.indexOf(cur) + 1) % styles.size]
+                styleBefore = cur
                 com.nightstand.Prefs.setFaceStyle(context, base.id, next)
                 performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                 (parent as? PageContainer)?.flash(next.label)
+                (parent as? android.view.View)?.requestLayout()
+            }
+            4 -> if (canFlip) {
+                styleBefore?.let { com.nightstand.Prefs.setFaceStyle(context, base.id, it) }   // undo the 3rd tap's style step
+                val to = if (base.id != com.nightstand.clock.faces.StandardFace.id) {
+                    com.nightstand.Prefs.setPreviousFace(context, base.id); com.nightstand.clock.faces.StandardFace
+                } else faces.byId(context, prev)
+                com.nightstand.Prefs.setClockFace(context, to.id)
+                performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                (parent as? PageContainer)?.flash(to.title)
                 (parent as? android.view.View)?.requestLayout()
             }
         }
