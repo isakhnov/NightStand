@@ -63,6 +63,30 @@ class PagePreviewTest {
         }
     }
 
+    /** Clock on the right: every view, analog and digital, by day. */
+    @Test fun renderClockOnRight() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val now = System.currentTimeMillis()
+        val data = DisplayData().apply {
+            events = listOf(Event("Dentist", now + 3_600_000, now + 5_400_000, false, 0xFF4285F4.toInt()))
+            notifs = listOf(NotifSummary("com.whatsapp", "WhatsApp", 3, "Alex", "Alex", now))
+            batteryPct = 87
+        }
+        Weather.current = WeatherNow("Cancún", 77, 61, true, 80, 77, true, now)
+        Prefs.setClockOnRight(ctx, true)
+        val out = File("build/previews").apply { mkdirs() }
+        try {
+            for (style in Prefs.ClockStyle.values()) {
+                Prefs.setClockStyle(ctx, style)
+                for (e in PageRegistry.all) {
+                    val page = e.create(ctx, data); page.palette = Palette.DAY
+                    if (page is PhotosPage) page.showForPreview(samplePhoto(), 6_000)
+                    render(page, File(out, "right-${e.id}-${style.name.lowercase()}.png"))
+                }
+            }
+        } finally { Prefs.setClockOnRight(ctx, false) }
+    }
+
     private fun render(v: Page, f: File) {
         val dm = v.resources.displayMetrics
         val w = (915 * dm.density).toInt(); val h = (412 * dm.density).toInt()

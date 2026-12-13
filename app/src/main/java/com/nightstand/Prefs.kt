@@ -192,6 +192,9 @@ object Prefs {
     /** Analog clock face plugin id (see clock/faces). */
     fun clockFace(c: Context): String = sp(c).getString("clockFace", "standard") ?: "standard"
     fun setClockFace(c: Context, id: String) = sp(c).edit().putString("clockFace", id).apply()
+    /** Clock on the right, the view's content on the left (Look → Clock → Clock side). */
+    fun clockOnRight(c: Context) = sp(c).getBoolean("clockOnRight", false)
+    fun setClockOnRight(c: Context, v: Boolean) = sp(c).edit().putBoolean("clockOnRight", v).apply()
     /** The face to return to from Standard (four taps on the clock flip between them). */
     fun previousFace(c: Context): String? = sp(c).getString("previousClockFace", null)
     fun setPreviousFace(c: Context, id: String) = sp(c).edit().putString("previousClockFace", id).apply()

@@ -54,6 +54,11 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
         val notifH = if (data.notifs.isNotEmpty()) dp(56f) else 0f
         val split = w * 0.55f
         val bottom = h - notifH - pad * 0.5f
+        // clock column [ox, ox + split]; the agenda takes the rest (left of it with "clock on the right")
+        val onRight = Prefs.clockOnRight(context)
+        val ox = if (onRight) w - split else 0f
+        val agL = if (onRight) pad else split + dp(12f)
+        val agR = if (onRight) w - split - dp(12f) else w - pad
 
         val extras = clockExtras()
         if (Prefs.clockStyle(context) == Prefs.ClockStyle.ANALOG) {
@@ -61,9 +66,9 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
             val availW = split - pad * 2
             val fit = com.nightstand.clock.faces.FaceLayout.fit(face.extentLeft, face.extentRight, availW, bottom - pad)
             val r = fit.r
-            val cx = pad + (availW - fit.width) / 2 + fit.cxFromLeft; val cy = pad / 2 + (bottom) / 2
+            val cx = ox + pad + (availW - fit.width) / 2 + fit.cxFromLeft; val cy = pad / 2 + (bottom) / 2
             // a bracelet must not run under the notification strip
-            c.save(); if (face.bleedsVertically && notifH > 0) c.clipRect(-w, -h, split, h - notifH)
+            c.save(); if (face.bleedsVertically && notifH > 0) c.clipRect(if (onRight) ox else -w, -h, if (onRight) 2 * w else split, h - notifH)
             face.draw(c, com.nightstand.clock.faces.FaceFrame(cx, cy, r, now, p, showSecondHand, sweepSeconds,
                 resources.displayMetrics.density, com.nightstand.clock.Chronograph.elapsed(), com.nightstand.clock.Chronograph.running)) { cv ->
                 ClockOverlay.drawAnalog(context, cv, cx, cy, r * face.markRing, now, p, extras)
@@ -73,11 +78,11 @@ class ClockAgendaPage(context: Context, data: DisplayData) : Page(context, data)
             drawChronoReadout(c, cx, cy, r)
         } else {
             clockR = 0f
-            drawDigital(c, now, pad, pad, split - pad, bottom, extras)
+            drawDigital(c, now, ox + pad, pad, ox + split - pad, bottom, extras)
         }
         if (ClockOverlay.bigCountdownActive(context, extras.timer, p.night, extras.now)) {
-            ClockOverlay.drawBigCountdown(c, android.graphics.RectF(split + dp(12f), pad, w - pad, bottom), p, extras.timer!!, extras.now)
-        } else drawAgenda(c, now, split + dp(12f), pad, w - pad, bottom)
+            ClockOverlay.drawBigCountdown(c, android.graphics.RectF(agL, pad, agR, bottom), p, extras.timer!!, extras.now)
+        } else drawAgenda(c, now, agL, pad, agR, bottom)
         if (notifH > 0) drawNotifs(c, pad, h - notifH, w - pad, h - dp(10f))
         c.restore()
     }

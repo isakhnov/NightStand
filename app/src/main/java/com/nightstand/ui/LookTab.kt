@@ -93,6 +93,11 @@ fun LookTab(s: SettingsScope) {
                     analog = it == 0
                     Prefs.setClockStyle(c, if (analog) Prefs.ClockStyle.ANALOG else Prefs.ClockStyle.DIGITAL); version++
                 })
+                var onRight by remember { mutableStateOf(Prefs.clockOnRight(c)) }
+                SettingRow("Clock side", "Which side of the screen the clock sits on", Modifier.padding(top = 6.dp)) {}
+                Segmented(listOf("Left", "Right"), if (onRight) 1 else 0, {
+                    onRight = it == 1; Prefs.setClockOnRight(c, onRight); version++
+                })
                 // Face: one row (opens the Faces page), the style it's shown in, and what it can do.
                 val face = remember(version, galleryOpen) { com.nightstand.clock.faces.ClockFaces.current(c) }
                 val base = remember(version, galleryOpen) { com.nightstand.clock.faces.ClockFaces.byId(c, Prefs.clockFace(c)) }

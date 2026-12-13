@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.6.10
+- **Clock on the right:** Look → Clock → **Clock side** (Left / Right) puts the clock on the right and the view's content — weather, photo, agenda, now playing — on the left. Every view, analog and digital; taps, pinch, swipes and the heart follow the content.
+
 ## v1.6.9
 - **Four taps on the clock: Standard and back.** Tap the watch four times quickly to switch to the Standard face; four taps on Standard switch back to the face you had, in the style you had (the third tap's style step is undone). Works by day; at night every face is the red Standard clock anyway. On a face whose only tap action is this flip, a single tap on the clock still brightens the screen (after the short multi-tap wait); double-tap to unlock works anywhere off the clock.
 
