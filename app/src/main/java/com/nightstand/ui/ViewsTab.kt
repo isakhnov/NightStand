@@ -135,6 +135,8 @@ private fun subtitle(c: android.content.Context, id: String): String = when (id)
         Prefs.PhotoSource.ALBUM -> "Album · " + (Prefs.photoAlbum(c)?.second ?: "—")
     } + if (Prefs.photoSmart(c)) " · smart" else ""
     NowPlayingPage.ID -> "Spotify or any player"
+    com.nightstand.pages.WorldPage.ID -> "Day and night · " + Prefs.worldCities(c)
+        .mapNotNull { com.nightstand.world.WorldCities.byId(it)?.name }.joinToString(", ").ifEmpty { "no cities" }
     else -> ""
 }
 
@@ -142,6 +144,23 @@ private fun subtitle(c: android.content.Context, id: String): String = when (id)
 private fun ViewOptions(id: String, openHidden: () -> Unit, changed: () -> Unit) {
     val c = LocalContext.current
     when (id) {
+        com.nightstand.pages.WorldPage.ID -> {
+            OptionLabel("Cities along the bottom (up to ${com.nightstand.world.WorldCities.MAX})")
+            var chosen by remember { mutableStateOf(Prefs.worldCities(c)) }
+            Text("Home is your weather location, with your phone's time zone.", fontSize = 13.sp, color = Muted)
+            com.nightstand.world.WorldCities.all.forEach { city ->
+                val on = city.id in chosen
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(on, { want ->
+                        val next = if (want) (chosen + city.id).takeLast(com.nightstand.world.WorldCities.MAX) else chosen - city.id
+                        // keep them in west-to-east order, like the map
+                        chosen = next.sortedBy { com.nightstand.world.WorldCities.byId(it)?.lon ?: 0.0 }
+                        Prefs.setWorldCities(c, chosen); changed()
+                    })
+                    Text(city.name, fontSize = 15.sp)
+                }
+            }
+        }
         WeatherPage.ID -> {
             OptionLabel("Temperature")
             var f by remember { mutableStateOf(Prefs.fahrenheit(c)) }

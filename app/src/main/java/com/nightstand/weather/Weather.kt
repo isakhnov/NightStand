@@ -71,6 +71,7 @@ object Weather {
                 val w = fetch(loc.latitude, loc.longitude, f, placeName(app, loc))
                 current = w
                 Prefs.setWeatherCache(app, toJson(w).toString())
+                Prefs.setHome(app, loc.latitude, loc.longitude, w.place)
                 WatcherService.log("weather: ${w.temp}° ${WeatherCodes.label(w.code)} @ ${w.place}")
             } catch (t: Throwable) {
                 WatcherService.log("weather failed: $t")
@@ -82,7 +83,7 @@ object Weather {
     }
 
     @SuppressLint("MissingPermission")
-    private fun lastLocation(c: Context): Location? {
+    fun lastLocation(c: Context): Location? {
         val lm = c.getSystemService(LocationManager::class.java)
         val providers = listOfNotNull(
             if (Build.VERSION.SDK_INT >= 31) LocationManager.FUSED_PROVIDER else null,

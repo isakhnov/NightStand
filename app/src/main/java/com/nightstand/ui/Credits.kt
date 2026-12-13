@@ -46,6 +46,9 @@ fun CreditsCard(version: String) {
         Credit("Weather data by Open-Meteo.com", "Licensed under CC BY 4.0 · tap for details") {
             open("https://open-meteo.com/")
         }
+        Credit("World map: land from NOAA GLOBE (public domain)", "via global-land-mask by Todd Karin · MIT · tap for details") {
+            open("https://github.com/toddkarin/global-land-mask")
+        }
         Credit("CC BY 4.0 licence", "creativecommons.org/licenses/by/4.0") {
             open("https://creativecommons.org/licenses/by/4.0/")
         }

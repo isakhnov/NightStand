@@ -213,5 +213,6 @@ object PageRegistry {
         Entry(WeatherPage.ID, "Clock + weather") { c, d -> WeatherPage(c, d) },
         Entry(PhotosPage.ID, "Clock + photos") { c, d -> PhotosPage(c, d) },
         Entry(NowPlayingPage.ID, "Clock + now playing") { c, d -> NowPlayingPage(c, d) },
+        Entry(WorldPage.ID, "World map") { c, d -> WorldPage(c, d) },
     )
 }

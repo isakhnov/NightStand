@@ -1,6 +1,7 @@
 # Changelog
 
 ## v1.6.10
+- **World map view** (new, in Views): an in-flight-style map with the real day/night line (soft twilight, city lights on the night side), the sun and moon where they're overhead, your home and up to five cities, and their local times along the bottom. At night it's drawn in the night red like everything else. Choose the cities in Views → World map → ⚙; home is your weather location. The time panel follows Clock side.
 - **Clock on the right:** Look → Clock → **Clock side** (Left / Right) puts the clock on the right and the view's content — weather, photo, agenda, now playing — on the left. Every view, analog and digital; taps, pinch, swipes and the heart follow the content.
 
 ## v1.6.9

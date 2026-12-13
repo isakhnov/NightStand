@@ -195,6 +195,18 @@ object Prefs {
     /** Clock on the right, the view's content on the left (Look → Clock → Clock side). */
     fun clockOnRight(c: Context) = sp(c).getBoolean("clockOnRight", false)
     fun setClockOnRight(c: Context, v: Boolean) = sp(c).edit().putBoolean("clockOnRight", v).apply()
+
+    /** World view: the cities along the bottom, in order (ids from WorldCities). */
+    fun worldCities(c: Context): List<String> =
+        sp(c).getString("worldCities", null)?.split(",")?.filter { it.isNotBlank() } ?: com.nightstand.world.WorldCities.defaultIds
+    fun setWorldCities(c: Context, ids: List<String>) = sp(c).edit().putString("worldCities", ids.joinToString(",")).apply()
+    /** Where home is (approximate, from the weather location) for the World view's pin. */
+    fun home(c: Context): Triple<Double, Double, String?>? {
+        val s = sp(c); if (!s.contains("homeLat")) return null
+        return Triple(s.getFloat("homeLat", 0f).toDouble(), s.getFloat("homeLon", 0f).toDouble(), s.getString("homeName", null))
+    }
+    fun setHome(c: Context, lat: Double, lon: Double, name: String?) =
+        sp(c).edit().putFloat("homeLat", lat.toFloat()).putFloat("homeLon", lon.toFloat()).putString("homeName", name).apply()
     /** The face to return to from Standard (four taps on the clock flip between them). */
     fun previousFace(c: Context): String? = sp(c).getString("previousClockFace", null)
     fun setPreviousFace(c: Context, id: String) = sp(c).edit().putString("previousClockFace", id).apply()

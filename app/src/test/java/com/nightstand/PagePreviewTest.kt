@@ -33,6 +33,7 @@ import java.io.File
 class PagePreviewTest {
     @Test fun renderAll() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.nightstand.pages.WorldPage.synchronous = true
         val now = System.currentTimeMillis()
         val data = DisplayData().apply {
             events = listOf(
@@ -74,6 +75,7 @@ class PagePreviewTest {
         }
         Weather.current = WeatherNow("Cancún", 77, 61, true, 80, 77, true, now)
         Prefs.setClockOnRight(ctx, true)
+        com.nightstand.pages.WorldPage.synchronous = true
         val out = File("build/previews").apply { mkdirs() }
         try {
             for (style in Prefs.ClockStyle.values()) {
