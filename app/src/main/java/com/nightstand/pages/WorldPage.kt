@@ -100,7 +100,7 @@ class WorldPage(context: Context, data: DisplayData) : Page(context, data) {
                     var g = Color.green(np) + (Color.green(dp) - Color.green(np)) * k + 18 * tw
                     var bl = Color.blue(np) + (Color.blue(dp) - Color.blue(np)) * k
                     if (nightRgb != null) {
-                        val lum = ((0.30f * r + 0.59f * g + 0.11f * bl) / 255f * 1.25f).coerceIn(0f, 1f).pow(1.35f) * 0.55f
+                        val lum = ((0.30f * r + 0.45f * g + 0.25f * bl) / 255f * 1.25f).coerceIn(0f, 1f).pow(1.35f) * 0.55f
                         r = nr * lum; g = ng * lum; bl = nb * lum
                     }
                     out[orow + x] = Color.rgb(r.toInt().coerceIn(0, 255), g.toInt().coerceIn(0, 255), bl.toInt().coerceIn(0, 255))
